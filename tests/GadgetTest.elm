@@ -24,6 +24,8 @@ gadgetTests =
         , duplicateVariantNameTest ()
         , invalidFieldNameTest ()
         , invalidVariantNameTest ()
+        , nominalTypeRecordTest ()
+        , nominalVariantNameTest ()
         ]
 
 
@@ -152,6 +154,66 @@ invalidVariantNameTest () =
         , t "cannot start with a lower case letter" "a"
         , f "cannot contain non-alphanumeric characters, except '_'" (Fuzz.char |> Fuzz.filter (\c -> not (Char.isAlphaNum c) || c == '_') |> Fuzz.map String.fromChar)
         ]
+
+
+nominalTypeRecordTest : () -> Test
+nominalTypeRecordTest () =
+    test "record gadgets can't produce values from IR that has the same structure but different field names" <|
+        \() ->
+            let
+                g1 =
+                    Gadget.record (\a -> { a = a })
+                        |> Gadget.field "a" .a Gadget.unit
+                        |> Gadget.endRecord
+
+                g2 =
+                    Gadget.record (\a -> { a = a })
+                        |> Gadget.field "b" .a Gadget.unit
+                        |> Gadget.endRecord
+            in
+            { a = () }
+                |> Gadget.IR.fromInput g1
+                |> Gadget.IR.toOutput g2
+                |> Expect.err
+
+
+nominalVariantNameTest : () -> Test
+nominalVariantNameTest () =
+    test "custom type gadgets can't produce values from IR that has the same structure but different variant names" <|
+        \() ->
+            let
+                g1 =
+                    Gadget.custom
+                        (\a b v ->
+                            case v of
+                                A ->
+                                    a
+
+                                B ->
+                                    b
+                        )
+                        |> Gadget.variant0 "A" A
+                        |> Gadget.variant0 "B" B
+                        |> Gadget.endCustom
+
+                g2 =
+                    Gadget.custom
+                        (\a b v ->
+                            case v of
+                                A ->
+                                    a
+
+                                B ->
+                                    b
+                        )
+                        |> Gadget.variant0 "A" A
+                        |> Gadget.variant0 "C" B
+                        |> Gadget.endCustom
+            in
+            A
+                |> Gadget.IR.fromInput g1
+                |> Gadget.IR.toOutput g2
+                |> Expect.err
 
 
 roundTrip : Gadget.Gadget input -> String -> Test

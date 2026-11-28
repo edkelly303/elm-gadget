@@ -485,9 +485,13 @@ variant0 name ctor (CustomGadgetBuilder prev) =
             \path value ->
                 if variantNameIsValid name then
                     case value of
-                        CustomValue selected ( _, Variant0Value ) ->
+                        CustomValue selected ( thisName, Variant0Value ) ->
                             if selected == prev.index then
-                                Ok ctor
+                                if thisName == name then
+                                    Ok ctor
+
+                                else
+                                    Err [ { error = "expecting a variant named '" ++ name ++ "', got '" ++ thisName ++ "'", path = path } ]
 
                             else
                                 prev.fromIR path value
@@ -519,9 +523,13 @@ variant1 name ctor (Gadget argfns) (CustomGadgetBuilder prev) =
             \path value ->
                 if variantNameIsValid name then
                     case value of
-                        CustomValue selected ( _, Variant1Value arg ) ->
+                        CustomValue selected ( thisName, Variant1Value arg ) ->
                             if selected == prev.index then
-                                Result.map ctor (argfns.toOutput ("0" :: name :: path) arg)
+                                if thisName == name then
+                                    Result.map ctor (argfns.toOutput ("0" :: name :: path) arg)
+
+                                else
+                                    Err [ { error = "expecting a variant named '" ++ name ++ "', got '" ++ thisName ++ "'", path = path } ]
 
                             else
                                 prev.fromIR path value
@@ -554,11 +562,15 @@ variant2 name ctor (Gadget arg1fns) (Gadget arg2fns) (CustomGadgetBuilder prev) 
             \path value ->
                 if variantNameIsValid name then
                     case value of
-                        CustomValue selected ( _, Variant2Value arg1 arg2 ) ->
+                        CustomValue selected ( thisName, Variant2Value arg1 arg2 ) ->
                             if selected == prev.index then
-                                Result.map2 ctor
-                                    (arg1fns.toOutput ("0" :: name :: path) arg1)
-                                    (arg2fns.toOutput ("1" :: name :: path) arg2)
+                                if thisName == name then
+                                    Result.map2 ctor
+                                        (arg1fns.toOutput ("0" :: name :: path) arg1)
+                                        (arg2fns.toOutput ("1" :: name :: path) arg2)
+
+                                else
+                                    Err [ { error = "expecting a variant named '" ++ name ++ "', got '" ++ thisName ++ "'", path = path } ]
 
                             else
                                 prev.fromIR path value
@@ -601,12 +613,16 @@ variant3 name ctor (Gadget arg1fns) (Gadget arg2fns) (Gadget arg3fns) (CustomGad
             \path value ->
                 if variantNameIsValid name then
                     case value of
-                        CustomValue selected ( _, Variant3Value arg1 arg2 arg3 ) ->
+                        CustomValue selected ( thisName, Variant3Value arg1 arg2 arg3 ) ->
                             if selected == prev.index then
-                                Result.map3 ctor
-                                    (arg1fns.toOutput ("0" :: name :: path) arg1)
-                                    (arg2fns.toOutput ("1" :: name :: path) arg2)
-                                    (arg3fns.toOutput ("2" :: name :: path) arg3)
+                                if thisName == name then
+                                    Result.map3 ctor
+                                        (arg1fns.toOutput ("0" :: name :: path) arg1)
+                                        (arg2fns.toOutput ("1" :: name :: path) arg2)
+                                        (arg3fns.toOutput ("2" :: name :: path) arg3)
+
+                                else
+                                    Err [ { error = "expecting a variant named '" ++ name ++ "', got '" ++ thisName ++ "'", path = path } ]
 
                             else
                                 prev.fromIR path value
@@ -656,13 +672,17 @@ variant4 name ctor (Gadget arg1fns) (Gadget arg2fns) (Gadget arg3fns) (Gadget ar
             \path value ->
                 if variantNameIsValid name then
                     case value of
-                        CustomValue selected ( _, Variant4Value arg1 arg2 arg3 arg4 ) ->
+                        CustomValue selected ( thisName, Variant4Value arg1 arg2 arg3 arg4 ) ->
                             if selected == prev.index then
-                                Result.map4 ctor
-                                    (arg1fns.toOutput ("0" :: name :: path) arg1)
-                                    (arg2fns.toOutput ("1" :: name :: path) arg2)
-                                    (arg3fns.toOutput ("2" :: name :: path) arg3)
-                                    (arg4fns.toOutput ("3" :: name :: path) arg4)
+                                if thisName == name then
+                                    Result.map4 ctor
+                                        (arg1fns.toOutput ("0" :: name :: path) arg1)
+                                        (arg2fns.toOutput ("1" :: name :: path) arg2)
+                                        (arg3fns.toOutput ("2" :: name :: path) arg3)
+                                        (arg4fns.toOutput ("3" :: name :: path) arg4)
+
+                                else
+                                    Err [ { error = "expecting a variant named '" ++ name ++ "', got '" ++ thisName ++ "'", path = path } ]
 
                             else
                                 prev.fromIR path value
@@ -715,14 +735,18 @@ variant5 name ctor (Gadget arg1fns) (Gadget arg2fns) (Gadget arg3fns) (Gadget ar
             \path value ->
                 if variantNameIsValid name then
                     case value of
-                        CustomValue selected ( _, Variant5Value arg1 arg2 arg3 arg4 arg5 ) ->
+                        CustomValue selected ( thisName, Variant5Value arg1 arg2 arg3 arg4 arg5 ) ->
                             if selected == prev.index then
-                                Result.map5 ctor
-                                    (arg1fns.toOutput ("0" :: name :: path) arg1)
-                                    (arg2fns.toOutput ("1" :: name :: path) arg2)
-                                    (arg3fns.toOutput ("2" :: name :: path) arg3)
-                                    (arg4fns.toOutput ("3" :: name :: path) arg4)
-                                    (arg5fns.toOutput ("4" :: name :: path) arg5)
+                                if thisName == name then
+                                    Result.map5 ctor
+                                        (arg1fns.toOutput ("0" :: name :: path) arg1)
+                                        (arg2fns.toOutput ("1" :: name :: path) arg2)
+                                        (arg3fns.toOutput ("2" :: name :: path) arg3)
+                                        (arg4fns.toOutput ("3" :: name :: path) arg4)
+                                        (arg5fns.toOutput ("4" :: name :: path) arg5)
+
+                                else
+                                    Err [ { error = "expecting a variant named '" ++ name ++ "', got '" ++ thisName ++ "'", path = path } ]
 
                             else
                                 prev.fromIR path value
@@ -849,10 +873,14 @@ field name getter (Gadget gadget) (RecordGadgetBuilder builder) =
             \path fields ->
                 if fieldNameIsValid name then
                     case fields of
-                        ( _, thisField ) :: prevFields ->
-                            multiErrorResultMap2 (\ctor val -> ctor val)
-                                (builder.toOutput path prevFields)
-                                (gadget.toOutput (name :: path) thisField)
+                        ( thisName, thisField ) :: prevFields ->
+                            if thisName == name then
+                                multiErrorResultMap2 (\ctor val -> ctor val)
+                                    (builder.toOutput path prevFields)
+                                    (gadget.toOutput (name :: path) thisField)
+
+                            else
+                                Err [ { error = "expecting a field named '" ++ name ++ "', got '" ++ thisName ++ "'", path = path } ]
 
                         [] ->
                             Err [ { error = "expecting a Record field", path = path } ]
