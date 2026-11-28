@@ -12,7 +12,7 @@ import TestHelpers exposing (..)
 diffTests : Test
 diffTests =
     Test.describe "Gadget.String"
-        [ roundTrip complexRecordGadget "Record"
+        [ roundTrip complexRecordGadget "Complex record"
         , roundTrip treeGadget "Tree"
         , roundTrip Gadget.int "Int"
         , roundTrip Gadget.float "Float"

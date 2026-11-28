@@ -211,17 +211,22 @@ irParser irType =
         IR.RecordType _ namedFieldTypes ->
             recordParser namedFieldTypes
 
-        IR.ListType _ _ ->
-            Debug.todo "branch 'IR.ListType _ _' not implemented"
+        IR.ListType _ itemType ->
+            listParser itemType
 
-        IR.LazyType _ _ ->
-            Debug.todo "branch 'IR.LazyType _ _' not implemented"
+        IR.LazyType _ thunk ->
+            lazyParser thunk
 
-        IR.PairType _ _ _ ->
-            Debug.todo "branch 'IR.PairType _ _ _' not implemented"
+        IR.PairType _ aType bType ->
+            pairParser aType bType
 
-        IR.TripleType _ _ _ _ ->
-            Debug.todo "branch 'IR.TripleType _ _ _ _' not implemented"
+        IR.TripleType _ aType bType cType ->
+            tripleParser aType bType cType
+
+
+lazyParser : (() -> IR.Type) -> Parser IR.Value
+lazyParser thunk =
+    P.lazy (\() -> irParser (thunk ()))
 
 
 unitParser : Parser ()
@@ -257,46 +262,26 @@ listParser irType =
         |> P.map IR.ListValue
 
 
-tupleParser : IR.Type -> Parser IR.Value
-tupleParser irType =
-    P.sequence
-        { start = "2["
-        , item = P.lazy (\() -> irParser irType)
-        , end = "]"
-        , separator = ","
-        , spaces = P.spaces
-        , trailing = P.Forbidden
-        }
-        |> P.andThen
-            (\values ->
-                case values of
-                    [ a, b ] ->
-                        P.succeed (IR.PairValue a b)
-
-                    _ ->
-                        P.problem "wrong number of members for pair"
-            )
+pairParser : IR.Type -> IR.Type -> Parser IR.Value
+pairParser aType bType =
+    P.succeed IR.PairValue
+        |. P.token "2["
+        |= P.lazy (\() -> irParser aType)
+        |. P.token ","
+        |= P.lazy (\() -> irParser bType)
+        |. P.token "]"
 
 
-tripleParser : IR.Type -> Parser IR.Value
-tripleParser irType =
-    P.sequence
-        { start = "3["
-        , item = P.lazy (\() -> irParser irType)
-        , end = "]"
-        , separator = ","
-        , spaces = P.spaces
-        , trailing = P.Forbidden
-        }
-        |> P.andThen
-            (\values ->
-                case values of
-                    [ a, b, c ] ->
-                        P.succeed (IR.TripleValue a b c)
-
-                    _ ->
-                        P.problem "wrong number of members for triple"
-            )
+tripleParser : IR.Type -> IR.Type -> IR.Type -> Parser IR.Value
+tripleParser aType bType cType =
+    P.succeed IR.TripleValue
+        |. P.token "3["
+        |= P.lazy (\() -> irParser aType)
+        |. P.token ","
+        |= P.lazy (\() -> irParser bType)
+        |. P.token ","
+        |= P.lazy (\() -> irParser cType)
+        |. P.token "]"
 
 
 recordParser : List ( String, IR.Type ) -> Parser IR.Value
@@ -304,7 +289,7 @@ recordParser namedFieldTypes =
     P.succeed IR.RecordValue
         |. P.token "r["
         |= P.loop ( namedFieldTypes, [] ) fieldParser
-        |. P.token "]"
+        |. P.symbol "]"
 
 
 fieldParser :
@@ -313,11 +298,16 @@ fieldParser :
 fieldParser ( namedFieldTypes, out ) =
     case namedFieldTypes of
         ( fieldName, fieldType ) :: rest ->
-            P.succeed (\new -> P.Loop ( rest, ( fieldName, new ) :: out ))
+            P.succeed (\fieldValue -> P.Loop ( rest, ( fieldName, fieldValue ) :: out ))
                 |= P.lazy (\() -> irParser fieldType)
+                |. P.oneOf
+                    [ P.symbol ","
+                    , P.succeed ()
+                    ]
 
         [] ->
-            P.succeed () |> P.map (\_ -> P.Done out)
+            P.succeed ()
+                |> P.map (\_ -> P.Done (List.reverse out))
 
 
 customParser : ( String, IR.VariantType ) -> List ( String, IR.VariantType ) -> Parser IR.Value
@@ -334,7 +324,7 @@ customParser firstNamedVariantType restNamedVariantTypes =
                                 case variantType of
                                     IR.Variant0Type ->
                                         P.succeed IR.Variant0Value
-                                            |. P.symbol "]"
+                                            |. P.symbol "[]"
 
                                     IR.Variant1Type arg1Type ->
                                         P.succeed IR.Variant1Value
