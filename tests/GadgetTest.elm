@@ -179,7 +179,7 @@ nominalTypeRecordTest () =
 
 nominalVariantNameTest : () -> Test
 nominalVariantNameTest () =
-    test "custom type gadgets can't produce values from IR that has the same structure but different variant names" <|
+    test "custom type gadgets can't produce an Elm value from an IR value that has a different variant name" <|
         \() ->
             let
                 g1 =
@@ -206,11 +206,11 @@ nominalVariantNameTest () =
                                 B ->
                                     b
                         )
-                        |> Gadget.variant0 "A" A
-                        |> Gadget.variant0 "C" B
+                        |> Gadget.variant0 "C" A
+                        |> Gadget.variant0 "D" B
                         |> Gadget.endCustom
             in
-            A
+            B
                 |> Gadget.IR.fromInput g1
                 |> Gadget.IR.toOutput g2
                 |> Expect.err

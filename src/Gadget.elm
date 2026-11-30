@@ -500,7 +500,7 @@ variant0 name ctor (CustomGadgetBuilder prev) =
                             prev.fromIR path value
 
                 else
-                    Err []
+                    Err [ { error = "'" ++ name ++ "' is not a valid variant name", path = path } ]
         , variantTypes =
             ( name, Variant0Type )
                 :: prev.variantTypes
@@ -538,7 +538,7 @@ variant1 name ctor (Gadget argfns) (CustomGadgetBuilder prev) =
                             prev.fromIR path value
 
                 else
-                    Err []
+                    Err [ { error = "'" ++ name ++ "' is not a valid variant name", path = path } ]
         , variantTypes =
             ( name, Variant1Type argfns.irType )
                 :: prev.variantTypes
@@ -579,7 +579,7 @@ variant2 name ctor (Gadget arg1fns) (Gadget arg2fns) (CustomGadgetBuilder prev) 
                             prev.fromIR path value
 
                 else
-                    Err []
+                    Err [ { error = "'" ++ name ++ "' is not a valid variant name", path = path } ]
         , variantTypes =
             ( name, Variant2Type arg1fns.irType arg2fns.irType )
                 :: prev.variantTypes
@@ -631,7 +631,7 @@ variant3 name ctor (Gadget arg1fns) (Gadget arg2fns) (Gadget arg3fns) (CustomGad
                             prev.fromIR path value
 
                 else
-                    Err []
+                    Err [ { error = "'" ++ name ++ "' is not a valid variant name", path = path } ]
         , variantTypes =
             ( name
             , Variant3Type
@@ -691,7 +691,7 @@ variant4 name ctor (Gadget arg1fns) (Gadget arg2fns) (Gadget arg3fns) (Gadget ar
                             prev.fromIR path value
 
                 else
-                    Err []
+                    Err [ { error = "'" ++ name ++ "' is not a valid variant name", path = path } ]
         , variantTypes =
             ( name
             , Variant4Type
@@ -755,7 +755,7 @@ variant5 name ctor (Gadget arg1fns) (Gadget arg2fns) (Gadget arg3fns) (Gadget ar
                             prev.fromIR path value
 
                 else
-                    Err []
+                    Err [ { error = "'" ++ name ++ "' is not a valid variant name", path = path } ]
         , variantTypes =
             ( name
             , Variant5Type
@@ -833,7 +833,7 @@ endCustom (CustomGadgetBuilder prev) =
                                     ]
 
                     _ ->
-                        Err []
+                        Err [ { error = "expecting a custom type", path = path } ]
         , irType = irType
         }
 
@@ -883,7 +883,7 @@ field name getter (Gadget gadget) (RecordGadgetBuilder builder) =
                                 Err [ { error = "expecting a field named '" ++ name ++ "', got '" ++ thisName ++ "'", path = path } ]
 
                         [] ->
-                            Err [ { error = "expecting a Record field", path = path } ]
+                            Err [ { error = "expecting a field, but list is empty", path = path } ]
 
                 else
                     Err [ { error = "'" ++ name ++ "' is not a valid record field name", path = path } ]
