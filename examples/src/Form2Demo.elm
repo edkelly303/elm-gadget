@@ -109,7 +109,6 @@ clockControl =
         { modelGadget = Gadget.int
         , msgGadget = Gadget.unit
         , outputGadget = Gadget.int
-        , id = "clock"
         , init = ( 0, Cmd.none )
         , load = identity
         , update = \() model -> ( model + 1, Cmd.none )
@@ -144,7 +143,6 @@ barControl =
         , view = textInput
         , subscriptions = always Sub.none
         , submit = Ok
-        , id = "bar"
         }
         |> Control.label "I am a `String` control, with special powers! I can send and receive `FormMsg` values"
 
@@ -173,7 +171,6 @@ quxControl =
         , view = textInput
         , subscriptions = always Sub.none
         , submit = \model -> String.toInt model |> Result.fromMaybe "⚠️ This must be an integer"
-        , id = "qux"
         }
         |> Control.label "I am an `Int` control, with special powers! I can send `AppMsg` values and receive `FormMsg` values"
 

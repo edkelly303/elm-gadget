@@ -12,6 +12,7 @@ module Gadget.Adapter.Form exposing
 
 -}
 
+import Dict
 import Gadget.Adapter.Form.Control as Control
 import Gadget.Adapter.Form.Internal.Form as F
 import Gadget.Adapter.Form.Internal.Types as I
@@ -37,9 +38,9 @@ fromControl :
     -> Control.Control formMsg appMsg output
     -> Form formMsg appMsg output
 fromControl toAppMsg (I.Control ( gadget, controls )) =
-    List.foldl
-        (\control formBuilder ->
-            F.registerControl control formBuilder
+    Dict.foldl
+        (\path control formBuilder ->
+            F.registerControl path control formBuilder
         )
         (F.new toAppMsg gadget)
         controls

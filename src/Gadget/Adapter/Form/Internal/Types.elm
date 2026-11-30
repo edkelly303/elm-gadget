@@ -4,6 +4,7 @@ module Gadget.Adapter.Form.Internal.Types exposing
     , InternalControl(..)
     , InternalControlData
     , Msg(..)
+    , Overrides
     , Path
     , Router(..)
     , UI(..)
@@ -22,11 +23,15 @@ type Router controlMsg formMsg appMsg
 
 
 type Control formMsg appMsg output
-    = Control ( IR.Gadget output, List (InternalControl formMsg appMsg Never) )
+    = Control ( IR.Gadget output, Overrides formMsg appMsg )
+
+
+type alias Overrides formMsg appMsg =
+    Dict Path (InternalControl formMsg appMsg Never)
 
 
 type InternalControl formMsg appMsg output
-    = InternalControl String (InternalControlData formMsg appMsg)
+    = InternalControl (InternalControlData formMsg appMsg)
 
 
 type alias InternalControlData formMsg appMsg =
@@ -63,7 +68,7 @@ type alias Config formMsg appMsg output =
     , float : InternalControlData formMsg appMsg
     , char : InternalControlData formMsg appMsg
     , string : InternalControlData formMsg appMsg
-    , overrides : Dict String (InternalControlData formMsg appMsg)
+    , overrides : Dict Path (InternalControlData formMsg appMsg)
     , viewFeedback : String -> H.Html appMsg
     , viewControl : Bool -> List (H.Html appMsg) -> List (H.Html appMsg)
     , viewTopLevel :

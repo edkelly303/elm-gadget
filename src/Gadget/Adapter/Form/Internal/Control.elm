@@ -53,7 +53,6 @@ sandbox :
     , modelGadget : IR.Gadget model
     , msgGadget : IR.Gadget controlMsg
     , outputGadget : IR.Gadget output
-    , id : String
     }
     -> InternalControl formMsg appMsg output
 sandbox args =
@@ -68,7 +67,6 @@ sandbox args =
         , view = \id model -> args.view id model |> H.map Internal.RouteToSelf
         , subscriptions = \_ -> Sub.none
         , submit = args.submit
-        , id = args.id
         }
 
 
@@ -82,7 +80,6 @@ element :
     , modelGadget : IR.Gadget model
     , msgGadget : IR.Gadget msg
     , outputGadget : IR.Gadget output
-    , id : String
     }
     -> InternalControl formMsg appMsg output
 element args =
@@ -97,7 +94,6 @@ element args =
         , view = \id model -> args.view id model |> H.map Internal.RouteToSelf
         , subscriptions = \model -> args.subscriptions model |> Sub.map Internal.RouteToSelf
         , submit = args.submit
-        , id = args.id
         }
 
 
@@ -112,7 +108,6 @@ new :
     , view : String -> model -> H.Html (Send controlMsg formMsg appMsg)
     , subscriptions : model -> Sub (Send controlMsg formMsg appMsg)
     , submit : model -> Result String output
-    , id : String
     }
     -> InternalControl formMsg appMsg output
 new builder =
@@ -128,7 +123,7 @@ new builder =
                 Internal.RouteToApp m ->
                     Internal.RouteToApp m
     in
-    InternalControl builder.id
+    InternalControl
         { init =
             let
                 ( model, command ) =
@@ -193,8 +188,8 @@ new builder =
 
 
 withLayout : ({ label : UI, input : UI, feedback : UI } -> List UI) -> InternalControl formMsg appMsg output -> InternalControl formMsg appMsg a
-withLayout f (InternalControl id builder) =
-    InternalControl id
+withLayout f (InternalControl builder) =
+    InternalControl
         { builder
             | layout =
                 f { label = Label, input = Input, feedback = Feedback }
@@ -225,7 +220,6 @@ int =
             \model ->
                 String.toInt model
                     |> Result.fromMaybe "This must be an integer"
-        , id = "int"
         }
 
 
@@ -252,7 +246,6 @@ float =
             \model ->
                 String.toFloat model
                     |> Result.fromMaybe "This must be a decimal number"
-        , id = "float"
         }
 
 
@@ -275,7 +268,6 @@ string =
                     ]
                     []
         , submit = Ok
-        , id = "string"
         }
 
 
@@ -298,7 +290,6 @@ bool =
                     ]
                     []
         , submit = Ok
-        , id = "bool"
         }
         |> withLayout (\ui -> [ ui.input, ui.label, ui.feedback ])
 
@@ -333,5 +324,4 @@ char =
                 String.uncons model
                     |> Maybe.map Tuple.first
                     |> Result.fromMaybe "This must not be blank"
-        , id = "char"
         }

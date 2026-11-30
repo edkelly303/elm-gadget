@@ -20,6 +20,8 @@ module Gadget.Adapter.Form.Control exposing
 
 -}
 
+import Dict
+import Dict.Extra
 import Gadget as G
 import Gadget.Adapter.Form.Internal.Control as C
 import Gadget.Adapter.Form.Internal.Form as F
@@ -33,11 +35,11 @@ type alias Control formMsg appMsg output =
 
 
 type RecordBuilder input output formMsg appMsg
-    = RecordBuilder ( G.RecordGadgetBuilder input output, List (I.InternalControl formMsg appMsg Never) )
+    = RecordBuilder ( G.RecordGadgetBuilder input output, I.Overrides formMsg appMsg )
 
 
 type CustomBuilder input hasAtLeastOneVariant output formMsg appMsg
-    = CustomBuilder ( G.CustomGadgetBuilder input hasAtLeastOneVariant output, List (I.InternalControl formMsg appMsg Never) )
+    = CustomBuilder ( G.CustomGadgetBuilder input hasAtLeastOneVariant output, I.Overrides formMsg appMsg )
 
 
 type alias Router controlMsg formMsg appMsg =
@@ -61,7 +63,7 @@ routeToForm =
 
 fromGadget : G.Gadget output -> Control formMsg appMsg output
 fromGadget gadget =
-    I.Control ( gadget, [] )
+    I.Control ( gadget, Dict.empty )
 
 
 toGadget : Control formMsg appMsg output -> G.Gadget output
@@ -104,7 +106,11 @@ pair :
     -> Control formMsg appMsg b
     -> Control formMsg appMsg ( a, b )
 pair (I.Control ( a, acs )) (I.Control ( b, bcs )) =
-    I.Control ( G.pair a b, acs ++ bcs )
+    I.Control
+        ( G.pair a b
+        , Dict.Extra.mapKeys (\path -> path ++ [ "0" ]) acs
+            |> Dict.union (Dict.Extra.mapKeys (\path -> path ++ [ "1" ]) bcs)
+        )
 
 
 triple :
@@ -112,13 +118,18 @@ triple :
     -> Control formMsg appMsg b
     -> Control formMsg appMsg c
     -> Control formMsg appMsg ( a, b, c )
-triple (I.Control ( a, acs )) (I.Control ( b, bcs )) (I.Control ( c, ccs )) =
-    I.Control ( G.triple a b c, acs ++ bcs ++ ccs )
+triple (I.Control ( a, aControls )) (I.Control ( b, bControls )) (I.Control ( c, cControls )) =
+    I.Control
+        ( G.triple a b c
+        , Dict.Extra.mapKeys (\path -> path ++ [ "0" ]) aControls
+            |> Dict.union (Dict.Extra.mapKeys (\path -> path ++ [ "1" ]) bControls)
+            |> Dict.union (Dict.Extra.mapKeys (\path -> path ++ [ "2" ]) cControls)
+        )
 
 
 record : output -> RecordBuilder input output formMsg appMsg
 record output =
-    RecordBuilder ( G.record output, [] )
+    RecordBuilder ( G.record output, Dict.empty )
 
 
 field :
@@ -127,8 +138,13 @@ field :
     -> Control formMsg appMsg field
     -> RecordBuilder input (field -> output) formMsg appMsg
     -> RecordBuilder input output formMsg appMsg
-field name getter (I.Control ( g, cs )) (RecordBuilder ( builder, controls )) =
-    RecordBuilder ( G.field name getter g builder, controls ++ cs )
+field name getter (I.Control ( g, thisControls )) (RecordBuilder ( builder, prevControls )) =
+    RecordBuilder
+        ( G.field name getter g builder
+        , Dict.union
+            (Dict.Extra.mapKeys (\path -> path ++ [ name ]) thisControls)
+            prevControls
+        )
 
 
 endRecord :
@@ -140,7 +156,7 @@ endRecord (RecordBuilder ( builder, controls )) =
 
 custom : input -> CustomBuilder input Never output formMsg appMsg
 custom match =
-    CustomBuilder ( G.custom match, [] )
+    CustomBuilder ( G.custom match, Dict.empty )
 
 
 variant0 :
@@ -161,10 +177,11 @@ variant1 :
     -> Control formMsg appMsg output
     -> CustomBuilder ((output -> IR.Value) -> input) hasAtLeastOneVariant a formMsg appMsg
     -> CustomBuilder input () a formMsg appMsg
-variant1 name ctor (I.Control ( gadget, controls )) (CustomBuilder ( builder, prevControls )) =
+variant1 name ctor (I.Control ( gadget, controls1 )) (CustomBuilder ( builder, prevControls )) =
     CustomBuilder
         ( G.variant1 name ctor gadget builder
-        , controls ++ prevControls
+        , prevControls
+            |> Dict.union (Dict.Extra.mapKeys (\path -> path ++ [ "0", name ]) controls1)
         )
 
 
@@ -178,7 +195,9 @@ variant2 :
 variant2 name ctor (I.Control ( gadget1, controls1 )) (I.Control ( gadget2, controls2 )) (CustomBuilder ( builder, prevControls )) =
     CustomBuilder
         ( G.variant2 name ctor gadget1 gadget2 builder
-        , controls1 ++ controls2 ++ prevControls
+        , prevControls
+            |> Dict.union (Dict.Extra.mapKeys (\path -> path ++ [ "0", name ]) controls1)
+            |> Dict.union (Dict.Extra.mapKeys (\path -> path ++ [ "1", name ]) controls2)
         )
 
 
@@ -200,7 +219,6 @@ advanced :
     , view : String -> model -> H.Html (C.Send controlMsg formMsg appMsg)
     , subscriptions : model -> Sub (C.Send controlMsg formMsg appMsg)
     , submit : model -> Result String output
-    , id : String
     }
     -> Control formMsg appMsg output
 advanced args =
@@ -210,8 +228,7 @@ advanced args =
     in
     I.Control
         ( args.outputGadget
-            |> F.useControl control
-        , [ eraseOutputType control ]
+        , Dict.singleton [] (eraseOutputType control)
         )
 
 
@@ -224,7 +241,6 @@ sandbox :
     , modelGadget : IR.Gadget model
     , msgGadget : IR.Gadget controlMsg
     , outputGadget : IR.Gadget output
-    , id : String
     }
     -> Control formMsg appMsg output
 sandbox args =
@@ -234,8 +250,7 @@ sandbox args =
     in
     I.Control
         ( args.outputGadget
-            |> F.useControl control
-        , [ eraseOutputType control ]
+        , Dict.singleton [] (eraseOutputType control)
         )
 
 
@@ -249,7 +264,6 @@ element :
     , modelGadget : G.Gadget model
     , msgGadget : G.Gadget msg
     , outputGadget : G.Gadget output
-    , id : String
     }
     -> Control formMsg appMsg output
 element args =
@@ -259,8 +273,7 @@ element args =
     in
     I.Control
         ( args.outputGadget
-            |> F.useControl control
-        , [ eraseOutputType control ]
+        , Dict.singleton [] (eraseOutputType control)
         )
 
 
@@ -275,5 +288,5 @@ customLabels typeLabel variantLabels (I.Control ( g, cs )) =
 
 
 eraseOutputType : I.InternalControl formMsg appMsg output -> I.InternalControl formMsg appMsg Never
-eraseOutputType (I.InternalControl id c) =
-    I.InternalControl id c
+eraseOutputType (I.InternalControl c) =
+    I.InternalControl c

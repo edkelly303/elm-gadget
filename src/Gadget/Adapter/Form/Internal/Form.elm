@@ -8,7 +8,6 @@ module Gadget.Adapter.Form.Internal.Form exposing
     , label
     , new
     , registerControl
-    , useControl
     , withControlView
     , withFeedbackView
     , withTopLevelView
@@ -97,11 +96,6 @@ customLabels typeLabel variantLabels gadget =
             variantLabels
 
 
-useControl : InternalControl formMsg appMsg a -> IR.Gadget a -> IR.Gadget a
-useControl (InternalControl id _) gadget =
-    tools.attach "useControl" Gadget.string id gadget
-
-
 
 {-
    d88888b  .d88b.  d8888b. .88b  d88. .d8888.
@@ -118,7 +112,7 @@ useControl (InternalControl id _) gadget =
 new : (Msg formMsg -> appMsg) -> IR.Gadget output -> Form formMsg appMsg output
 new msgToAppMsg outputGadget =
     let
-        unwrap (InternalControl _ c) =
+        unwrap (InternalControl c) =
             c
     in
     Form <|
@@ -208,22 +202,19 @@ end (Form configResult) =
 
 
 registerControl :
-    InternalControl formMsg appMsg controlOutput
+    Path
+    -> InternalControl formMsg appMsg controlOutput
     -> Form formMsg appMsg output
     -> Form formMsg appMsg output
-registerControl controlBuilder (Form builderResult) =
+registerControl path controlBuilder (Form builderResult) =
     let
-        (InternalControl id internalControl) =
+        (InternalControl internalControl) =
             controlBuilder
     in
     case builderResult of
         Ok builder ->
             Form <|
-                if Dict.member id builder.overrides then
-                    Err ("Control ids must be unique, but multiple controls have this id: `" ++ id ++ "`")
-
-                else
-                    Ok { builder | overrides = Dict.insert id internalControl builder.overrides }
+                Ok { builder | overrides = Dict.insert path internalControl builder.overrides }
 
         Err e ->
             Form (Err e)
@@ -288,17 +279,9 @@ init config path type_ =
             , Cmd.map (msgMapper config path) cmd
             )
     in
-    case
-        tools.extract type_
-            |> tools.decode "useControl" Gadget.string
-            |> Maybe.andThen
-                (\id ->
-                    Dict.get id config.overrides
-                        |> Maybe.map (Tuple.pair id)
-                )
-    of
-        Just ( id, control ) ->
-            makePrimitive (OtherPrimitive id) control
+    case Dict.get path config.overrides of
+        Just control ->
+            makePrimitive (OtherPrimitive "a") control |> Debug.log "just init"
 
         Nothing ->
             case type_ of
@@ -431,17 +414,9 @@ load config path type_ value =
             control.load value
                 |> Result.map (Primitive primitive)
     in
-    case
-        tools.extract type_
-            |> tools.decode "useControl" Gadget.string
-            |> Maybe.andThen
-                (\id ->
-                    Dict.get id config.overrides
-                        |> Maybe.map (Tuple.pair id)
-                )
-    of
-        Just ( id, control ) ->
-            loadPrimitive (OtherPrimitive id) control
+    case Dict.get path config.overrides of
+        Just control ->
+            loadPrimitive (OtherPrimitive "a") control
 
         Nothing ->
             case ( value, type_ ) of
@@ -486,9 +461,9 @@ load config path type_ value =
                 ( RecordValue fieldValues, RecordType _ fieldTypes ) ->
                     let
                         fieldModels =
-                            List.Extra.indexedFoldl
-                                (\idx ( ( _, thisFieldValue ), ( _, thisFieldType ) ) prevFieldModels ->
-                                    load config (String.fromInt idx :: path) thisFieldType thisFieldValue :: prevFieldModels
+                            List.foldl
+                                (\( ( _, thisFieldValue ), ( thisFieldName, thisFieldType ) ) prevFieldModels ->
+                                    load config (thisFieldName :: path) thisFieldType thisFieldValue :: prevFieldModels
                                 )
                                 []
                                 (List.Extra.zip fieldValues fieldTypes)
@@ -585,8 +560,18 @@ update config modelPath type_ msg model =
             ( Unit, Cmd.none )
 
         ( Primitive primitive controlModel, _ ) ->
-            case lookupControl primitive config of
+            case lookupControl primitive modelPath config of
                 Just control ->
+                    let
+                        _ =
+                            Debug.log "just branch" ()
+
+                        _ =
+                            Debug.log "path" modelPath
+
+                        _ =
+                            Debug.log "overrides" (Dict.keys config.overrides)
+                    in
                     case msg of
                         FormMsg formMsg ->
                             ( Primitive primitive (control.notify formMsg controlModel)
@@ -607,6 +592,10 @@ update config modelPath type_ msg model =
                                 ( model, Cmd.none )
 
                 Nothing ->
+                    let
+                        _ =
+                            Debug.log "nothing branch" ()
+                    in
                     ( model, Cmd.none )
 
         ( Pair aModel bModel, PairType _ aType bType ) ->
@@ -734,8 +723,8 @@ update config modelPath type_ msg model =
             ( Unit, Cmd.none )
 
 
-lookupControl : Primitive -> Config formMsg appMsg output -> Maybe (InternalControlData formMsg appMsg)
-lookupControl primitive config =
+lookupControl : Primitive -> Path -> Config formMsg appMsg output -> Maybe (InternalControlData formMsg appMsg)
+lookupControl primitive path config =
     case primitive of
         IntPrimitive ->
             Just config.int
@@ -752,8 +741,9 @@ lookupControl primitive config =
         BoolPrimitive ->
             Just config.bool
 
-        OtherPrimitive id ->
-            Dict.get id config.overrides
+        OtherPrimitive _ ->
+            Dict.get path config.overrides
+                |> Debug.log "lookup"
 
 
 
@@ -800,7 +790,7 @@ view config path type_ model =
             []
 
         ( Primitive primitive primitiveModel, _ ) ->
-            case lookupControl primitive config of
+            case lookupControl primitive path config of
                 Just control ->
                     config.viewControl False
                         [ requiredLabel
@@ -933,7 +923,7 @@ subscriptions config path type_ model =
             Sub.none
 
         ( Primitive primitive modelValue, _ ) ->
-            case lookupControl primitive config of
+            case lookupControl primitive path config of
                 Just control ->
                     control.subscriptions modelValue
                         |> Sub.map (msgMapper config path)
@@ -1046,7 +1036,7 @@ submitHelp config path type_ model =
             ( UnitValue, [] )
 
         ( Primitive primitive modelValue, _ ) ->
-            case lookupControl primitive config of
+            case lookupControl primitive path config of
                 Just control ->
                     case control.submit path modelValue of
                         Ok value ->
