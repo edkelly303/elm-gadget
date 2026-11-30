@@ -179,6 +179,11 @@ nominalTypeRecordTest () =
 
 nominalVariantNameTest : () -> Test
 nominalVariantNameTest () =
+    -- NB - if g1 and g2 have different names for variant A, but the same name
+    -- for variant B, and you call IR.toOutput with an IR.Value of B, that will
+    -- return `Ok`. There's no way to detect that the name for A is inconsistent,
+    -- because an IR.Value of B does not contain the name of A. So there's a
+    -- limit to what this test can actually check.
     test "custom type gadgets can't produce an Elm value from an IR value that has a different variant name" <|
         \() ->
             let
