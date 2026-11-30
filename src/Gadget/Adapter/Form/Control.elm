@@ -1,7 +1,7 @@
 module Gadget.Adapter.Form.Control exposing
     ( Control, sandbox, element, advanced, label, customLabels
     , Router, routeToApp, routeToForm, routeToSelf
-    , int, float, string
+    , bool, int, float, char, string
     , RecordBuilder, record, field, endRecord
     , CustomBuilder, custom, variant0, variant1, variant2, endCustom
     , fromGadget, toGadget
@@ -11,7 +11,7 @@ module Gadget.Adapter.Form.Control exposing
 
 @docs Control, sandbox, element, advanced, label, customLabels
 @docs Router, routeToApp, routeToForm, routeToSelf
-@docs int, float, string
+@docs bool, int, float, char, string
 @docs RecordBuilder, record, field, endRecord
 @docs CustomBuilder, custom, variant0, variant1, variant2, endCustom
 @docs fromGadget, toGadget
@@ -67,6 +67,11 @@ toGadget (I.Control ( gadget, _ )) =
     gadget
 
 
+bool : Control formMsg appMsg Bool
+bool =
+    fromGadget G.bool
+
+
 int : Control formMsg appMsg Int
 int =
     fromGadget G.int
@@ -75,6 +80,11 @@ int =
 float : Control formMsg appMsg Float
 float =
     fromGadget G.float
+
+
+char : Control formMsg appMsg Char
+char =
+    fromGadget G.char
 
 
 string : Control formMsg appMsg String
