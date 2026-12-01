@@ -74,7 +74,7 @@ type Primitive
 
 
 type Form formMsg appMsg output
-    = Form (Result String (Internal.Config formMsg appMsg output))
+    = Form (Internal.Config formMsg appMsg output)
 
 
 tools : IR.MetadataTools meta a
@@ -115,90 +115,77 @@ new msgToAppMsg outputGadget =
         unwrap (InternalControl c) =
             c
     in
-    Form <|
-        Ok
-            { bool = unwrap Control.bool
-            , int = unwrap Control.int
-            , float = unwrap Control.float
-            , char = unwrap Control.char
-            , string = unwrap Control.string
-            , viewFeedback = \error -> H.span [] [ H.text error ]
-            , viewTopLevel = \{ fieldViews } -> fieldViews
-            , viewControl =
-                \validity inner ->
-                    [ H.node "form-control"
-                        [ HA.class
-                            (if validity then
-                                "valid"
+    Form
+        { bool = unwrap Control.bool
+        , int = unwrap Control.int
+        , float = unwrap Control.float
+        , char = unwrap Control.char
+        , string = unwrap Control.string
+        , viewFeedback = \error -> H.span [] [ H.text error ]
+        , viewTopLevel = \{ fieldViews } -> fieldViews
+        , viewControl =
+            \validity inner ->
+                [ H.node "form-control"
+                    [ HA.class
+                        (if validity then
+                            "valid"
 
-                             else
-                                "invalid"
-                            )
-                        ]
-                        inner
+                         else
+                            "invalid"
+                        )
                     ]
-            , overrides = Dict.empty
-            , outputGadget = outputGadget
-            , msgToAppMsg = msgToAppMsg
-            }
+                    inner
+                ]
+        , overrides = Dict.empty
+        , outputGadget = outputGadget
+        , msgToAppMsg = msgToAppMsg
+        }
 
 
 end :
     Form formMsg appMsg output
     -> FormFunctions formMsg appMsg output
-end (Form configResult) =
-    case configResult of
-        Err e ->
-            { init = ( Unit, Cmd.none )
-            , load = \_ -> Ok Unit
-            , update = \_ _ -> ( Unit, Cmd.none )
-            , notify = \_ _ -> Unit
-            , view = \_ -> H.text e
-            , subscriptions = \_ -> Sub.none
-            , submit = \_ -> Err []
-            }
+end (Form config) =
+    let
+        outputType =
+            IR.irType config.outputGadget
 
-        Ok config ->
-            let
-                outputType =
-                    IR.irType config.outputGadget
+        path =
+            []
 
-                path =
-                    []
+        init_ =
+            init config path outputType
 
-                init_ =
-                    init config path outputType
+        update_ msg model =
+            update config path outputType msg model
 
-                update_ msg model =
-                    update config path outputType msg model
+        load_ output =
+            output
+                |> IR.fromInput config.outputGadget
+                |> load config path outputType
 
-                load_ output =
-                    output
-                        |> IR.fromInput config.outputGadget
-                        |> load config path outputType
+        notify_ formMsg model =
+            update_ (FormMsg formMsg) model
+                |> Tuple.first
 
-                notify_ formMsg model =
-                    update_ (FormMsg formMsg) model
-                        |> Tuple.first
+        view_ model =
+            view config path outputType model
+                |> H.form []
 
-                view_ model =
-                    view config path outputType model
-                        |> H.form []
+        subscriptions_ model =
+            subscriptions config path outputType model
 
-                subscriptions_ model =
-                    subscriptions config path outputType model
-
-                submit_ model =
-                    submit config model
-            in
-            { init = init_
-            , load = load_
-            , update = update_
-            , notify = notify_
-            , view = view_
-            , subscriptions = subscriptions_
-            , submit = submit_
-            }
+        submit_ model =
+            submit config model
+    in
+    { init = init_
+    , load = load_
+    , update = update_
+    , notify = notify_
+    , view = view_
+    , subscriptions = subscriptions_
+    , submit = submit_
+    }
 
 
 registerControl :
@@ -206,34 +193,28 @@ registerControl :
     -> InternalControl formMsg appMsg controlOutput
     -> Form formMsg appMsg output
     -> Form formMsg appMsg output
-registerControl path controlBuilder (Form builderResult) =
+registerControl path controlBuilder (Form builder) =
     let
         (InternalControl internalControl) =
             controlBuilder
     in
-    case builderResult of
-        Ok builder ->
-            Form <|
-                Ok { builder | overrides = Dict.insert path internalControl builder.overrides }
-
-        Err e ->
-            Form (Err e)
+    Form { builder | overrides = Dict.insert path internalControl builder.overrides }
 
 
 withControlView :
     (Bool -> List (H.Html appMsg) -> List (H.Html appMsg))
     -> Form formMsg appMsg output
     -> Form formMsg appMsg output
-withControlView f (Form builderResult) =
-    Form (Result.map (\builder -> { builder | viewControl = f }) builderResult)
+withControlView f (Form builder) =
+    Form { builder | viewControl = f }
 
 
 withFeedbackView :
     (String -> H.Html appMsg)
     -> Form formMsg appMsg output
     -> Form formMsg appMsg output
-withFeedbackView f (Form builderResult) =
-    Form (Result.map (\builder -> { builder | viewFeedback = f }) builderResult)
+withFeedbackView f (Form builder) =
+    Form { builder | viewFeedback = f }
 
 
 withTopLevelView :
@@ -246,8 +227,8 @@ withTopLevelView :
     )
     -> Form formMsg appMsg output
     -> Form formMsg appMsg output
-withTopLevelView f (Form builderResult) =
-    Form (Result.map (\builder -> { builder | viewTopLevel = f }) builderResult)
+withTopLevelView f (Form builder) =
+    Form { builder | viewTopLevel = f }
 
 
 
