@@ -5,8 +5,7 @@ module Gadget.Adapter.Form.Control exposing
     , pair, triple
     , RecordBuilder, record, field, endRecord
     , CustomBuilder, custom, variant0, variant1, variant2, endCustom
-    , fromGadget, toGadget
-    , mapGadget
+    , fromGadget, toGadget, mapGadget
     )
 
 {-|
@@ -17,7 +16,7 @@ module Gadget.Adapter.Form.Control exposing
 @docs pair, triple
 @docs RecordBuilder, record, field, endRecord
 @docs CustomBuilder, custom, variant0, variant1, variant2, endCustom
-@docs fromGadget, toGadget
+@docs fromGadget, toGadget, mapGadget
 
 -}
 
@@ -111,11 +110,11 @@ pair :
     Control formMsg appMsg a
     -> Control formMsg appMsg b
     -> Control formMsg appMsg ( a, b )
-pair (I.Control ( a, acs )) (I.Control ( b, bcs )) =
+pair (I.Control ( a, aOverrides )) (I.Control ( b, bOverrides )) =
     I.Control
         ( G.pair a b
-        , Dict.Extra.mapKeys (\path -> path ++ [ "0" ]) acs
-            |> Dict.union (Dict.Extra.mapKeys (\path -> path ++ [ "1" ]) bcs)
+        , Dict.Extra.mapKeys (\path -> path ++ [ "0" ]) aOverrides
+            |> Dict.union (Dict.Extra.mapKeys (\path -> path ++ [ "1" ]) bOverrides)
         )
 
 
@@ -124,12 +123,12 @@ triple :
     -> Control formMsg appMsg b
     -> Control formMsg appMsg c
     -> Control formMsg appMsg ( a, b, c )
-triple (I.Control ( a, aControls )) (I.Control ( b, bControls )) (I.Control ( c, cControls )) =
+triple (I.Control ( a, aOverrides )) (I.Control ( b, bOverrides )) (I.Control ( c, cOverrides )) =
     I.Control
         ( G.triple a b c
-        , Dict.Extra.mapKeys (\path -> path ++ [ "0" ]) aControls
-            |> Dict.union (Dict.Extra.mapKeys (\path -> path ++ [ "1" ]) bControls)
-            |> Dict.union (Dict.Extra.mapKeys (\path -> path ++ [ "2" ]) cControls)
+        , Dict.Extra.mapKeys (\path -> path ++ [ "0" ]) aOverrides
+            |> Dict.union (Dict.Extra.mapKeys (\path -> path ++ [ "1" ]) bOverrides)
+            |> Dict.union (Dict.Extra.mapKeys (\path -> path ++ [ "2" ]) cOverrides)
         )
 
 
@@ -144,20 +143,20 @@ field :
     -> Control formMsg appMsg field
     -> RecordBuilder input (field -> output) formMsg appMsg
     -> RecordBuilder input output formMsg appMsg
-field name getter (I.Control ( g, thisControls )) (RecordBuilder ( builder, prevControls )) =
+field name getter (I.Control ( g, thisOverrides )) (RecordBuilder ( builder, prevOverrides )) =
     RecordBuilder
         ( G.field name getter g builder
         , Dict.union
-            (Dict.Extra.mapKeys (\path -> path ++ [ name ]) thisControls)
-            prevControls
+            (Dict.Extra.mapKeys (\path -> path ++ [ name ]) thisOverrides)
+            prevOverrides
         )
 
 
 endRecord :
     RecordBuilder output output formMsg appMsg
     -> Control formMsg appMsg output
-endRecord (RecordBuilder ( builder, controls )) =
-    I.Control ( G.endRecord builder, controls )
+endRecord (RecordBuilder ( builder, overrides )) =
+    I.Control ( G.endRecord builder, overrides )
 
 
 custom : input -> CustomBuilder input Never output formMsg appMsg
@@ -170,10 +169,10 @@ variant0 :
     -> output
     -> CustomBuilder (IR.Value -> input) hasAtLeastOneVariant output formMsg appMsg
     -> CustomBuilder input () output formMsg appMsg
-variant0 name output (CustomBuilder ( builder, prevControls )) =
+variant0 name output (CustomBuilder ( builder, prevOverrides )) =
     CustomBuilder
         ( G.variant0 name output builder
-        , prevControls
+        , prevOverrides
         )
 
 
@@ -183,11 +182,11 @@ variant1 :
     -> Control formMsg appMsg output
     -> CustomBuilder ((output -> IR.Value) -> input) hasAtLeastOneVariant a formMsg appMsg
     -> CustomBuilder input () a formMsg appMsg
-variant1 name ctor (I.Control ( gadget, controls1 )) (CustomBuilder ( builder, prevControls )) =
+variant1 name ctor (I.Control ( gadget, overrides1 )) (CustomBuilder ( builder, prevOverrides )) =
     CustomBuilder
         ( G.variant1 name ctor gadget builder
-        , prevControls
-            |> Dict.union (Dict.Extra.mapKeys (\path -> path ++ [ "0", name ]) controls1)
+        , prevOverrides
+            |> Dict.union (Dict.Extra.mapKeys (\path -> path ++ [ "0", name ]) overrides1)
         )
 
 
@@ -198,20 +197,20 @@ variant2 :
     -> Control formMsg appMsg a
     -> CustomBuilder ((output -> a -> IR.Value) -> input) hasAtLeastOneVariant b formMsg appMsg
     -> CustomBuilder input () b formMsg appMsg
-variant2 name ctor (I.Control ( gadget1, controls1 )) (I.Control ( gadget2, controls2 )) (CustomBuilder ( builder, prevControls )) =
+variant2 name ctor (I.Control ( gadget1, overrides1 )) (I.Control ( gadget2, overrides2 )) (CustomBuilder ( builder, prevControls )) =
     CustomBuilder
         ( G.variant2 name ctor gadget1 gadget2 builder
         , prevControls
-            |> Dict.union (Dict.Extra.mapKeys (\path -> path ++ [ "0", name ]) controls1)
-            |> Dict.union (Dict.Extra.mapKeys (\path -> path ++ [ "1", name ]) controls2)
+            |> Dict.union (Dict.Extra.mapKeys (\path -> path ++ [ "0", name ]) overrides1)
+            |> Dict.union (Dict.Extra.mapKeys (\path -> path ++ [ "1", name ]) overrides2)
         )
 
 
 endCustom :
     CustomBuilder (output -> IR.Value) () output formMsg appMsg
     -> Control formMsg appMsg output
-endCustom (CustomBuilder ( builder, controls )) =
-    I.Control ( G.endCustom builder, controls )
+endCustom (CustomBuilder ( builder, overrides )) =
+    I.Control ( G.endCustom builder, overrides )
 
 
 advanced :
