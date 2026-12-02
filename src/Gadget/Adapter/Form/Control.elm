@@ -6,6 +6,7 @@ module Gadget.Adapter.Form.Control exposing
     , RecordBuilder, record, field, endRecord
     , CustomBuilder, custom, variant0, variant1, variant2, endCustom
     , fromGadget, toGadget
+    , mapGadget
     )
 
 {-|
@@ -64,6 +65,11 @@ routeToForm =
 fromGadget : G.Gadget output -> Control formMsg appMsg output
 fromGadget gadget =
     I.Control ( gadget, Dict.empty )
+
+
+mapGadget : (IR.Gadget a -> IR.Gadget b) -> I.Control formMsg appMsg a -> I.Control formMsg appMsg b
+mapGadget f (I.Control ( gadget, overrides )) =
+    I.Control ( f gadget, overrides )
 
 
 toGadget : Control formMsg appMsg output -> G.Gadget output
