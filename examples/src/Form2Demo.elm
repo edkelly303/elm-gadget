@@ -8,6 +8,7 @@ import Gadget.IR
 import Html as H
 import Html.Attributes as HA
 import Html.Events as HE
+import List.Extra
 import Task
 import Time
 
@@ -64,6 +65,31 @@ type alias Foo =
 form : Form.Form FormMsg AppMsg Foo
 form =
     Form.fromControl FormUpdatedItself fooControl
+        |> Form.withTopLevelView
+            (\{ result, fieldViews, activeField, switchActiveField } ->
+                [ List.Extra.getAt activeField fieldViews |> Maybe.withDefault (H.text "error")
+                , H.button
+                    [ HA.type_ "button"
+                    , HE.onClick (switchActiveField (activeField - 1))
+                    , HA.disabled (activeField <= 0)
+                    ]
+                    [ H.text "Back" ]
+                , H.text ("Page " ++ String.fromInt (activeField + 1) ++ " of " ++ String.fromInt (List.length fieldViews))
+                , if activeField == List.length fieldViews - 1 then
+                    H.button
+                        [ HA.type_ "button"
+                        , HE.onClick FormSubmitted
+                        ]
+                        [ H.text "Submit" ]
+
+                  else
+                    H.button
+                        [ HA.type_ "button"
+                        , HE.onClick (switchActiveField (activeField + 1))
+                        ]
+                        [ H.text "Next" ]
+                ]
+            )
 
 
 

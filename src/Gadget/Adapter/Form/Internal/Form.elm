@@ -619,25 +619,44 @@ update config modelPath type_ msg model =
             in
             ( Collection newItemModels, Cmd.batch cmds )
 
-        ( Record selected fields, RecordType _ fieldTypes ) ->
+        ( Record selected fieldModels, RecordType _ fieldTypes ) ->
             let
-                ( newFields, cmds ) =
-                    List.Extra.zip fieldTypes fields
-                        |> List.foldr
-                            (\( ( fieldName, fieldType ), fieldModel ) ( prevFields, prevCmds ) ->
-                                let
-                                    ( newFieldModel, fieldCmd ) =
-                                        update config (fieldName :: modelPath) fieldType msg fieldModel
-                                in
-                                ( newFieldModel :: prevFields
-                                , fieldCmd :: prevCmds
-                                )
-                            )
-                            ( [], [] )
+                continue () =
+                    let
+                        ( newFields, cmds ) =
+                            List.Extra.zip fieldTypes fieldModels
+                                |> List.foldr
+                                    (\( ( fieldName, fieldType ), fieldModel ) ( prevFields, prevCmds ) ->
+                                        let
+                                            ( newFieldModel, fieldCmd ) =
+                                                update config (fieldName :: modelPath) fieldType msg fieldModel
+                                        in
+                                        ( newFieldModel :: prevFields
+                                        , fieldCmd :: prevCmds
+                                        )
+                                    )
+                                    ( [], [] )
+                    in
+                    ( Record selected newFields
+                    , Cmd.batch cmds
+                    )
             in
-            ( Record selected newFields
-            , Cmd.batch cmds
-            )
+            case msg of
+                ControlMsg msgPath msgValue ->
+                    if msgPath == modelPath then
+                        let
+                            newSelected =
+                                msgValue
+                                    |> IR.toOutput Gadget.int
+                                    |> Result.withDefault selected
+                        in
+                        ( Record newSelected fieldModels, Cmd.none )
+
+                    else
+                        continue ()
+
+                FormMsg _ ->
+                    continue ()
 
         ( Sum selected variantModels, CustomType _ firstNamedVariantType restNamedVariantTypes ) ->
             let
@@ -814,16 +833,23 @@ viewHelp config errors path type_ model =
                 Nothing ->
                     [ H.text "view error: control not found" ]
 
-        ( Record _ fieldModels, RecordType _ fieldTypes ) ->
+        ( Record selected fieldModels, RecordType _ fieldTypes ) ->
             let
-                fields =
+                fieldViews =
                     List.Extra.zip fieldTypes fieldModels
                         |> List.concatMap
                             (\( ( fieldName, fieldType ), fieldModel ) ->
                                 viewHelp config errors (fieldName :: path) fieldType fieldModel
                             )
             in
-            optionalLabel :: fields
+            -- optionalLabel :: fields
+            optionalLabel
+                :: config.viewTopLevel
+                    { result = Err Set.empty
+                    , fieldViews = fieldViews
+                    , activeField = selected
+                    , switchActiveField = \newSelected -> msgMapper config path (RouteToSelf (IR.fromInput Gadget.int newSelected))
+                    }
 
         ( Collection itemModels, ListType _ itemType ) ->
             requiredLabel
