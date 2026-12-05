@@ -145,6 +145,17 @@ barControl =
         , submit = Ok
         }
         |> Control.label "I am a `String` control, with special powers! I can send and receive `FormMsg` values"
+        |> Control.mapGadget
+            (Gadget.filterMap
+                (\str ->
+                    if String.isEmpty str then
+                        Err [ "⚠️ This must not be blank" ]
+
+                    else
+                        Ok str
+                )
+                identity
+            )
 
 
 quxControl : Control.Control FormMsg AppMsg Int

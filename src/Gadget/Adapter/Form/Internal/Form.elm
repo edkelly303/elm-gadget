@@ -749,6 +749,29 @@ view :
     -> List (H.Html appMsg)
 view config path type_ model =
     let
+        errors =
+            case submit config model of
+                Ok _ ->
+                    Dict.empty
+
+                Err errs ->
+                    errs
+                        |> List.Extra.gatherEqualsBy .path
+                        |> List.map (\( e, es ) -> ( e.path, e.error :: List.map .error es ))
+                        |> Dict.fromList
+    in
+    viewHelp config errors path type_ model
+
+
+viewHelp :
+    Config formMsg appMsg output
+    -> Dict.Dict Path (List String)
+    -> Path
+    -> Type
+    -> Model
+    -> List (H.Html appMsg)
+viewHelp config errors path type_ model =
+    let
         id =
             pathToString path
 
@@ -779,11 +802,11 @@ view config path type_ model =
                         , control.view id primitiveModel
                             |> H.map (msgMapper config path)
                         , H.div []
-                            (case control.submit path primitiveModel of
-                                Err errors ->
-                                    List.map (\{ error } -> config.viewFeedback error) errors
+                            (case Dict.get path errors of
+                                Just errorStrings ->
+                                    List.map H.text errorStrings
 
-                                Ok _ ->
+                                Nothing ->
                                     []
                             )
                         ]
@@ -797,7 +820,7 @@ view config path type_ model =
                     List.Extra.zip fieldTypes fieldModels
                         |> List.concatMap
                             (\( ( fieldName, fieldType ), fieldModel ) ->
-                                view config (fieldName :: path) fieldType fieldModel
+                                viewHelp config errors (fieldName :: path) fieldType fieldModel
                             )
             in
             optionalLabel :: fields
@@ -807,7 +830,7 @@ view config path type_ model =
                 :: List.concat
                     (List.indexedMap
                         (\idx itemModel ->
-                            view config (String.fromInt idx :: path) itemType itemModel
+                            viewHelp config errors (String.fromInt idx :: path) itemType itemModel
                         )
                         itemModels
                     )
@@ -815,16 +838,16 @@ view config path type_ model =
         ( Pair aModel bModel, PairType _ aType bType ) ->
             optionalLabel
                 :: List.concat
-                    [ view config ("0" :: path) aType aModel
-                    , view config ("1" :: path) bType bModel
+                    [ viewHelp config errors ("0" :: path) aType aModel
+                    , viewHelp config errors ("1" :: path) bType bModel
                     ]
 
         ( Triple aModel bModel cModel, TripleType _ aType bType cType ) ->
             optionalLabel
                 :: List.concat
-                    [ view config ("0" :: path) aType aModel
-                    , view config ("1" :: path) bType bModel
-                    , view config ("2" :: path) cType cModel
+                    [ viewHelp config errors ("0" :: path) aType aModel
+                    , viewHelp config errors ("1" :: path) bType bModel
+                    , viewHelp config errors ("2" :: path) cType cModel
                     ]
 
         ( Sum selected variantModels, CustomType _ firstNamedVariantType restNamedVariantTypes ) ->
@@ -846,7 +869,7 @@ view config path type_ model =
                         args =
                             List.indexedMap
                                 (\idx ( argType, argModel ) ->
-                                    view config (String.fromInt idx :: variantName :: path) argType argModel
+                                    viewHelp config errors (String.fromInt idx :: variantName :: path) argType argModel
                                 )
                                 argTypesAndModels
                                 |> List.concat
