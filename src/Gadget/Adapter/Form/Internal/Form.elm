@@ -804,7 +804,7 @@ viewHelp config errors path type_ model =
                         , H.div []
                             (case Dict.get path errors of
                                 Just errorStrings ->
-                                    List.map H.text errorStrings
+                                    List.map config.viewFeedback errorStrings
 
                                 Nothing ->
                                     []
