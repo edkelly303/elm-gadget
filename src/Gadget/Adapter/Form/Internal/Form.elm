@@ -125,8 +125,9 @@ new msgToAppMsg outputGadget =
         , viewTopLevel = \{ fieldViews } -> fieldViews
         , viewControl =
             \validity inner ->
-                [ H.node "form-control"
-                    [ HA.class
+                [ H.div
+                    [ HA.class "form-control"
+                    , HA.class
                         (if validity then
                             "valid"
 
@@ -859,7 +860,7 @@ view config path type_ model =
                                                 (String.fromInt idx :: path)
                                                     |> pathToString
                                         in
-                                        H.span []
+                                        H.span [ HA.class "radio-item" ]
                                             [ H.input
                                                 [ HA.type_ "radio"
                                                 , HA.checked (idx == selected)
