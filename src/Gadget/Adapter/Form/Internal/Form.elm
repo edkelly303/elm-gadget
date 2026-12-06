@@ -70,7 +70,7 @@ type Primitive
     | IntPrimitive
     | FloatPrimitive
     | BoolPrimitive
-    | OtherPrimitive String
+    | OtherPrimitive
 
 
 type Form formMsg appMsg output
@@ -151,30 +151,27 @@ end (Form config) =
         outputType =
             IR.irType config.outputGadget
 
-        path =
-            []
-
         init_ =
-            init config path outputType
+            init config rootPath outputType
 
         update_ msg model =
-            update config path outputType msg model
+            update config rootPath outputType msg model
 
         load_ output =
             output
                 |> IR.fromInput config.outputGadget
-                |> load config path outputType
+                |> load config rootPath outputType
 
         notify_ formMsg model =
             update_ (FormMsg formMsg) model
                 |> Tuple.first
 
         view_ model =
-            view config path outputType model
+            view config rootPath outputType model
                 |> H.form []
 
         subscriptions_ model =
-            subscriptions config path outputType model
+            subscriptions config rootPath outputType model
 
         submit_ model =
             submit config model
@@ -263,7 +260,7 @@ init config path type_ =
     in
     case Dict.get path config.overrides of
         Just control ->
-            makePrimitive (OtherPrimitive "a") control |> Debug.log "just init"
+            makePrimitive OtherPrimitive control |> Debug.log "just init"
 
         Nothing ->
             case type_ of
@@ -398,7 +395,7 @@ load config path type_ value =
     in
     case Dict.get path config.overrides of
         Just control ->
-            loadPrimitive (OtherPrimitive "a") control
+            loadPrimitive OtherPrimitive control
 
         Nothing ->
             case ( value, type_ ) of
@@ -513,7 +510,7 @@ load config path type_ value =
                         |> Result.map (Sum selected)
 
                 _ ->
-                    Err []
+                    Err [ { path = path, error = "Fatal error in `load` function" } ]
 
 
 
@@ -742,7 +739,7 @@ lookupControl primitive path config =
         BoolPrimitive ->
             Just config.bool
 
-        OtherPrimitive _ ->
+        OtherPrimitive ->
             Dict.get path config.overrides
                 |> Debug.log "lookup"
 
@@ -844,12 +841,17 @@ viewHelp config errors path type_ model =
             in
             -- optionalLabel :: fields
             optionalLabel
-                :: config.viewTopLevel
-                    { result = Err Set.empty
-                    , fieldViews = fieldViews
-                    , activeField = selected
-                    , switchActiveField = \newSelected -> msgMapper config path (RouteToSelf (IR.fromInput Gadget.int newSelected))
-                    }
+                :: (if path == rootPath then
+                        config.viewTopLevel
+                            { result = Err Set.empty
+                            , fieldViews = fieldViews
+                            , activeField = selected
+                            , switchActiveField = \newSelected -> msgMapper config path (RouteToSelf (IR.fromInput Gadget.int newSelected))
+                            }
+
+                    else
+                        fieldViews
+                   )
 
         ( Collection itemModels, ListType _ itemType ) ->
             requiredLabel
@@ -1022,7 +1024,7 @@ submit : Config formMsg msg output -> Model -> Result (List Error) output
 submit config model =
     let
         ( parsedValue, parsingErrors ) =
-            submitHelp config [] (IR.irType config.outputGadget) model
+            submitHelp config rootPath (IR.irType config.outputGadget) model
     in
     case ( parsingErrors, IR.toOutput config.outputGadget parsedValue ) of
         ( [], Ok output ) ->
@@ -1197,6 +1199,11 @@ msgMapper config path msg =
 -}
 
 
+rootPath : Path
+rootPath =
+    []
+
+
 pathToString : Path -> String
 pathToString path =
     List.reverse path
@@ -1208,7 +1215,7 @@ pathIsAncestorOf descendant ancestor =
     pathIsAncestorOfHelp (List.reverse descendant) (List.reverse ancestor)
 
 
-pathIsAncestorOfHelp : List a -> List a -> Bool
+pathIsAncestorOfHelp : Path -> Path -> Bool
 pathIsAncestorOfHelp descendant ancestor =
     case ( descendant, ancestor ) of
         ( [], [] ) ->
