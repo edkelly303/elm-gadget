@@ -343,21 +343,21 @@ init config path type_ =
 
                 RecordType _ namedFieldTypes ->
                     let
-                        ( fieldModels, cmds ) =
+                        ( fieldStates, cmds ) =
                             List.foldr
-                                (\( thisFieldName, thisFieldType ) ( prevFieldModels, prevCmds ) ->
+                                (\( thisFieldName, thisFieldType ) ( prevFieldStates, prevCmds ) ->
                                     let
-                                        ( thisFieldModel, cmd ) =
+                                        ( thisFieldState, cmd ) =
                                             init config (thisFieldName :: path) thisFieldType
                                     in
-                                    ( thisFieldModel :: prevFieldModels
+                                    ( thisFieldState :: prevFieldStates
                                     , cmd :: prevCmds
                                     )
                                 )
                                 ( [], [] )
                                 namedFieldTypes
                     in
-                    ( Record 0 fieldModels
+                    ( Record 0 fieldStates
                     , Cmd.batch cmds
                     )
 
@@ -366,35 +366,35 @@ init config path type_ =
                         namedVariantTypes =
                             firstNamedVariantType :: restNamedVariantTypes
 
-                        ( variantModels, cmds ) =
+                        ( variantStates, cmds ) =
                             List.foldr
-                                (\( thisVariantName, thisVariantType ) ( prevVariantModels, prevVariantCmds ) ->
+                                (\( thisVariantName, thisVariantType ) ( prevVariantStates, prevVariantCmds ) ->
                                     let
                                         thisVariantArgTypes =
                                             variantTypeToArgsList thisVariantType
 
-                                        ( thisVariantModel, thisVariantCmds ) =
+                                        ( thisVariantState, thisVariantCmds ) =
                                             List.Extra.indexedFoldl
-                                                (\idx argType ( prevArgModels, prevArgCmds ) ->
+                                                (\idx argType ( prevArgStates, prevArgCmds ) ->
                                                     let
-                                                        ( argModel, argCmd ) =
+                                                        ( argState, argCmd ) =
                                                             init config (String.fromInt idx :: thisVariantName :: path) argType
                                                     in
-                                                    ( argModel :: prevArgModels
+                                                    ( argState :: prevArgStates
                                                     , argCmd :: prevArgCmds
                                                     )
                                                 )
                                                 ( [], [] )
                                                 thisVariantArgTypes
                                     in
-                                    ( List.reverse thisVariantModel :: prevVariantModels
+                                    ( List.reverse thisVariantState :: prevVariantStates
                                     , thisVariantCmds ++ prevVariantCmds
                                     )
                                 )
                                 ( [], [] )
                                 namedVariantTypes
                     in
-                    ( Sum 0 variantModels
+                    ( Sum 0 variantStates
                     , Cmd.batch cmds
                     )
 
@@ -468,15 +468,15 @@ load config path type_ value =
 
                 ( RecordValue fieldValues, RecordType _ fieldTypes ) ->
                     let
-                        fieldModels =
+                        fieldStates =
                             List.foldl
-                                (\( ( _, thisFieldValue ), ( thisFieldName, thisFieldType ) ) prevFieldModels ->
-                                    load config (thisFieldName :: path) thisFieldType thisFieldValue :: prevFieldModels
+                                (\( ( _, thisFieldValue ), ( thisFieldName, thisFieldType ) ) prevFieldStates ->
+                                    load config (thisFieldName :: path) thisFieldType thisFieldValue :: prevFieldStates
                                 )
                                 []
                                 (List.Extra.zip fieldValues fieldTypes)
                     in
-                    fieldModels
+                    fieldStates
                         |> List.reverse
                         |> Result.Extra.combine
                         |> Result.map (Record 0)
@@ -486,9 +486,9 @@ load config path type_ value =
                         namedVariantTypes =
                             firstNamedVariantType :: restNamedVariantTypes
 
-                        variantModels =
+                        variantStates =
                             List.Extra.indexedFoldl
-                                (\variantIdx ( thisVariantName, thisVariantType ) prevVariantModels ->
+                                (\variantIdx ( thisVariantName, thisVariantType ) prevVariantStates ->
                                     let
                                         thisVariantArgTypes =
                                             variantTypeToArgsList thisVariantType
@@ -496,7 +496,7 @@ load config path type_ value =
                                         argPath argIdx =
                                             String.fromInt argIdx :: thisVariantName :: path
 
-                                        thisVariantModel =
+                                        thisVariantState =
                                             if variantIdx == selected then
                                                 let
                                                     thisVariantArgTypesAndValues =
@@ -505,36 +505,36 @@ load config path type_ value =
                                                             (variantValueToArgsList thisVariantValue)
                                                 in
                                                 List.Extra.indexedFoldl
-                                                    (\argIdx ( argType, argValue ) prevArgModels ->
+                                                    (\argIdx ( argType, argValue ) prevArgStates ->
                                                         let
-                                                            argModel =
+                                                            argState =
                                                                 load config (argPath argIdx) argType argValue
                                                         in
-                                                        argModel :: prevArgModels
+                                                        argState :: prevArgStates
                                                     )
                                                     []
                                                     thisVariantArgTypesAndValues
 
                                             else
                                                 List.Extra.indexedFoldl
-                                                    (\argIdx argType prevArgModels ->
+                                                    (\argIdx argType prevArgStates ->
                                                         let
-                                                            argModel =
+                                                            argState =
                                                                 init config (argPath argIdx) argType
                                                                     |> Tuple.first
                                                                     |> Ok
                                                         in
-                                                        argModel :: prevArgModels
+                                                        argState :: prevArgStates
                                                     )
                                                     []
                                                     thisVariantArgTypes
                                     in
-                                    (List.reverse thisVariantModel |> Result.Extra.combine) :: prevVariantModels
+                                    (List.reverse thisVariantState |> Result.Extra.combine) :: prevVariantStates
                                 )
                                 []
                                 namedVariantTypes
                     in
-                    List.reverse variantModels
+                    List.reverse variantStates
                         |> Result.Extra.combine
                         |> Result.map (Sum selected)
 
@@ -562,88 +562,88 @@ update :
     -> Msg formMsg
     -> State
     -> ( State, Cmd appMsg )
-update config modelPath type_ msg model =
-    case ( model, type_ ) of
+update config statePath type_ msg state =
+    case ( state, type_ ) of
         ( Unit, _ ) ->
             ( Unit, Cmd.none )
 
-        ( Primitive primitive controlModel, _ ) ->
-            case lookupControl primitive modelPath config of
+        ( Primitive primitive controlState, _ ) ->
+            case lookupControl primitive statePath config of
                 Just control ->
                     case msg of
                         FormMsg formMsg ->
-                            ( Primitive primitive (control.notify formMsg controlModel)
+                            ( Primitive primitive (control.notify formMsg controlState)
                             , Cmd.none
                             )
 
                         ControlMsg msgPath controlMsg ->
-                            if msgPath == modelPath then
+                            if msgPath == statePath then
                                 let
-                                    ( newControlModel, controlCmd ) =
-                                        control.update controlMsg controlModel
+                                    ( newControlState, controlCmd ) =
+                                        control.update controlMsg controlState
                                 in
-                                ( Primitive primitive newControlModel
-                                , Cmd.map (msgMapper config modelPath) controlCmd
+                                ( Primitive primitive newControlState
+                                , Cmd.map (msgMapper config statePath) controlCmd
                                 )
 
                             else
-                                ( model, Cmd.none )
+                                ( state, Cmd.none )
 
                 Nothing ->
-                    ( model, Cmd.none )
+                    ( state, Cmd.none )
 
-        ( Pair aModel bModel, PairType _ aType bType ) ->
+        ( Pair aState bState, PairType _ aType bType ) ->
             let
-                ( newAModel, aCmd ) =
-                    update config ("0" :: modelPath) aType msg aModel
+                ( newAState, aCmd ) =
+                    update config ("0" :: statePath) aType msg aState
 
-                ( newBModel, bCmd ) =
-                    update config ("1" :: modelPath) bType msg bModel
+                ( newBState, bCmd ) =
+                    update config ("1" :: statePath) bType msg bState
             in
-            ( Pair newAModel newBModel
+            ( Pair newAState newBState
             , Cmd.batch [ aCmd, bCmd ]
             )
 
-        ( Triple aModel bModel cModel, TripleType _ aType bType cType ) ->
+        ( Triple aState bState cState, TripleType _ aType bType cType ) ->
             let
-                ( newAModel, aCmd ) =
-                    update config ("0" :: modelPath) aType msg aModel
+                ( newAState, aCmd ) =
+                    update config ("0" :: statePath) aType msg aState
 
-                ( newBModel, bCmd ) =
-                    update config ("1" :: modelPath) bType msg bModel
+                ( newBState, bCmd ) =
+                    update config ("1" :: statePath) bType msg bState
 
-                ( newCModel, cCmd ) =
-                    update config ("2" :: modelPath) cType msg cModel
+                ( newCState, cCmd ) =
+                    update config ("2" :: statePath) cType msg cState
             in
-            ( Triple newAModel newBModel newCModel
+            ( Triple newAState newBState newCState
             , Cmd.batch [ aCmd, bCmd, cCmd ]
             )
 
-        ( Collection itemModels, ListType _ itemType ) ->
+        ( Collection itemStates, ListType _ itemType ) ->
             let
-                ( newItemModels, cmds ) =
+                ( newItemStates, cmds ) =
                     List.indexedMap
-                        (\idx itemModel ->
-                            update config (String.fromInt idx :: modelPath) itemType msg itemModel
+                        (\idx itemState ->
+                            update config (String.fromInt idx :: statePath) itemType msg itemState
                         )
-                        itemModels
+                        itemStates
                         |> List.unzip
             in
-            ( Collection newItemModels, Cmd.batch cmds )
+            ( Collection newItemStates, Cmd.batch cmds )
 
-        ( Record selected fieldModels, RecordType _ fieldTypes ) ->
+        ( Record selected fieldStates, RecordType _ fieldTypes ) ->
             let
                 continue () =
                     let
                         ( newFields, cmds ) =
-                            List.Extra.zip fieldTypes fieldModels
+                            List.Extra.zip fieldTypes fieldStates
                                 |> List.foldr
-                                    (\( ( fieldName, fieldType ), fieldModel ) ( prevFields, prevCmds ) ->
+                                    (\( ( fieldName, fieldType ), fieldState ) ( prevFields, prevCmds ) ->
                                         let
-                                            ( newFieldModel, fieldCmd ) =
-                                                update config (fieldName :: modelPath) fieldType msg fieldModel
+                                            ( newFieldState, fieldCmd ) =
+                                                update config (fieldName :: statePath) fieldType msg fieldState
                                         in
-                                        ( newFieldModel :: prevFields
+                                        ( newFieldState :: prevFields
                                         , fieldCmd :: prevCmds
                                         )
                                     )
@@ -655,14 +655,14 @@ update config modelPath type_ msg model =
             in
             case msg of
                 ControlMsg msgPath msgValue ->
-                    if msgPath == modelPath then
+                    if msgPath == statePath then
                         let
                             newSelected =
                                 msgValue
                                     |> IR.toOutput Gadget.int
                                     |> Result.withDefault selected
                         in
-                        ( Record newSelected fieldModels, Cmd.none )
+                        ( Record newSelected fieldStates, Cmd.none )
 
                     else
                         continue ()
@@ -670,61 +670,61 @@ update config modelPath type_ msg model =
                 FormMsg _ ->
                     continue ()
 
-        ( Sum selected variantModels, CustomType _ firstNamedVariantType restNamedVariantTypes ) ->
+        ( Sum selected variantStates, CustomType _ firstNamedVariantType restNamedVariantTypes ) ->
             let
                 continue () =
                     let
-                        variantModelsAndNamedTypes =
+                        variantStatesAndNamedTypes =
                             List.Extra.zip
-                                variantModels
+                                variantStates
                                 (firstNamedVariantType :: restNamedVariantTypes)
 
-                        ( newVariantModels, variantCmds ) =
+                        ( newVariantStates, variantCmds ) =
                             List.foldl
-                                (\( thisVariantModel, ( thisVariantName, thisVariantType ) ) ( prevVariantModels, prevVariantCmds ) ->
+                                (\( thisVariantState, ( thisVariantName, thisVariantType ) ) ( prevVariantStates, prevVariantCmds ) ->
                                     let
                                         thisVariantArgTypesAndValues =
                                             List.Extra.zip
                                                 (variantTypeToArgsList thisVariantType)
-                                                thisVariantModel
+                                                thisVariantState
 
-                                        ( newThisVariantModel, thisVariantCmds ) =
+                                        ( newThisVariantState, thisVariantCmds ) =
                                             List.Extra.indexedFoldl
-                                                (\argIdx ( argType, argModel ) ( prevArgModels, prevArgCmds ) ->
+                                                (\argIdx ( argType, argState ) ( prevArgStates, prevArgCmds ) ->
                                                     let
                                                         argPath =
-                                                            String.fromInt argIdx :: thisVariantName :: modelPath
+                                                            String.fromInt argIdx :: thisVariantName :: statePath
 
-                                                        ( newArgModel, newArgCmd ) =
-                                                            update config argPath argType msg argModel
+                                                        ( newArgState, newArgCmd ) =
+                                                            update config argPath argType msg argState
                                                     in
-                                                    ( newArgModel :: prevArgModels
+                                                    ( newArgState :: prevArgStates
                                                     , newArgCmd :: prevArgCmds
                                                     )
                                                 )
                                                 ( [], [] )
                                                 thisVariantArgTypesAndValues
                                     in
-                                    ( List.reverse newThisVariantModel :: prevVariantModels
+                                    ( List.reverse newThisVariantState :: prevVariantStates
                                     , thisVariantCmds ++ prevVariantCmds
                                     )
                                 )
                                 ( [], [] )
-                                variantModelsAndNamedTypes
+                                variantStatesAndNamedTypes
                     in
-                    ( Sum selected (List.reverse newVariantModels)
+                    ( Sum selected (List.reverse newVariantStates)
                     , Cmd.batch variantCmds
                     )
             in
             case msg of
                 ControlMsg msgPath msgValue ->
-                    if msgPath == modelPath then
+                    if msgPath == statePath then
                         case IR.toOutput Gadget.int msgValue of
                             Ok newSelected ->
-                                ( Sum newSelected variantModels, Cmd.none )
+                                ( Sum newSelected variantStates, Cmd.none )
 
                             Err _ ->
-                                ( Sum selected variantModels, Cmd.none )
+                                ( Sum selected variantStates, Cmd.none )
 
                     else
                         continue ()
@@ -778,7 +778,7 @@ view :
     -> Type
     -> State
     -> List (H.Html appMsg)
-view config path result type_ model =
+view config path result type_ state =
     let
         errors =
             Result.mapError
@@ -790,7 +790,7 @@ view config path result type_ model =
                 )
                 result
     in
-    viewHelp config errors path type_ model
+    viewHelp config errors path type_ state
 
 
 viewHelp :
@@ -800,7 +800,7 @@ viewHelp :
     -> Type
     -> State
     -> List (H.Html appMsg)
-viewHelp config result path type_ model =
+viewHelp config result path type_ state =
     let
         id =
             pathToString path
@@ -820,16 +820,16 @@ viewHelp config result path type_ model =
         requiredLabel =
             H.label [ HA.for id ] [ H.text (Maybe.withDefault id maybeLabel) ]
     in
-    case ( model, type_ ) of
+    case ( state, type_ ) of
         ( Unit, _ ) ->
             []
 
-        ( Primitive primitive primitiveModel, _ ) ->
+        ( Primitive primitive primitiveState, _ ) ->
             case lookupControl primitive path config of
                 Just control ->
                     config.viewControl False
                         [ requiredLabel
-                        , control.view id primitiveModel
+                        , control.view id primitiveState
                             |> H.map (msgMapper config path)
                         , H.div []
                             (case Result.mapError (Dict.get path) result of
@@ -847,13 +847,13 @@ viewHelp config result path type_ model =
                 Nothing ->
                     [ H.text "view error: control not found" ]
 
-        ( Record selected fieldModels, RecordType _ fieldTypes ) ->
+        ( Record selected fieldStates, RecordType _ fieldTypes ) ->
             let
                 fieldViews =
-                    List.Extra.zip fieldTypes fieldModels
+                    List.Extra.zip fieldTypes fieldStates
                         |> List.concatMap
-                            (\( ( fieldName, fieldType ), fieldModel ) ->
-                                viewHelp config result (fieldName :: path) fieldType fieldModel
+                            (\( ( fieldName, fieldType ), fieldState ) ->
+                                viewHelp config result (fieldName :: path) fieldType fieldState
                             )
             in
             -- optionalLabel :: fields
@@ -870,53 +870,53 @@ viewHelp config result path type_ model =
                         fieldViews
                    )
 
-        ( Collection itemModels, ListType _ itemType ) ->
+        ( Collection itemStates, ListType _ itemType ) ->
             requiredLabel
                 :: List.concat
                     (List.indexedMap
-                        (\idx itemModel ->
-                            viewHelp config result (String.fromInt idx :: path) itemType itemModel
+                        (\idx itemState ->
+                            viewHelp config result (String.fromInt idx :: path) itemType itemState
                         )
-                        itemModels
+                        itemStates
                     )
 
-        ( Pair aModel bModel, PairType _ aType bType ) ->
+        ( Pair aState bState, PairType _ aType bType ) ->
             optionalLabel
                 :: List.concat
-                    [ viewHelp config result ("0" :: path) aType aModel
-                    , viewHelp config result ("1" :: path) bType bModel
+                    [ viewHelp config result ("0" :: path) aType aState
+                    , viewHelp config result ("1" :: path) bType bState
                     ]
 
-        ( Triple aModel bModel cModel, TripleType _ aType bType cType ) ->
+        ( Triple aState bState cState, TripleType _ aType bType cType ) ->
             optionalLabel
                 :: List.concat
-                    [ viewHelp config result ("0" :: path) aType aModel
-                    , viewHelp config result ("1" :: path) bType bModel
-                    , viewHelp config result ("2" :: path) cType cModel
+                    [ viewHelp config result ("0" :: path) aType aState
+                    , viewHelp config result ("1" :: path) bType bState
+                    , viewHelp config result ("2" :: path) cType cState
                     ]
 
-        ( Sum selected variantModels, CustomType _ firstNamedVariantType restNamedVariantTypes ) ->
+        ( Sum selected variantStates, CustomType _ firstNamedVariantType restNamedVariantTypes ) ->
             let
-                namedVariantTypesAndModels =
+                namedVariantTypesAndStates =
                     List.Extra.zip
                         (firstNamedVariantType :: restNamedVariantTypes)
-                        variantModels
+                        variantStates
             in
-            case List.Extra.getAt selected namedVariantTypesAndModels of
-                Just ( ( variantName, variantType ), argModels ) ->
+            case List.Extra.getAt selected namedVariantTypesAndStates of
+                Just ( ( variantName, variantType ), argStates ) ->
                     let
                         argTypes =
                             variantTypeToArgsList variantType
 
-                        argTypesAndModels =
-                            List.Extra.zip argTypes argModels
+                        argTypesAndStates =
+                            List.Extra.zip argTypes argStates
 
                         args =
                             List.indexedMap
-                                (\idx ( argType, argModel ) ->
-                                    viewHelp config result (String.fromInt idx :: variantName :: path) argType argModel
+                                (\idx ( argType, argState ) ->
+                                    viewHelp config result (String.fromInt idx :: variantName :: path) argType argState
                                 )
-                                argTypesAndModels
+                                argTypesAndStates
                                 |> List.concat
 
                         selector =
@@ -940,7 +940,7 @@ viewHelp config result path type_ model =
                                             , H.label [ HA.for radioId ] [ H.text thisVariantName ]
                                             ]
                                     )
-                                    namedVariantTypesAndModels
+                                    namedVariantTypesAndStates
                                 )
                                 |> H.map (msgMapper config path)
                     in
@@ -967,15 +967,15 @@ viewHelp config result path type_ model =
 
 
 subscriptions : Config formMsg appMsg output -> Path -> Type -> State -> Sub appMsg
-subscriptions config path type_ model =
-    case ( model, type_ ) of
+subscriptions config path type_ state =
+    case ( state, type_ ) of
         ( Unit, _ ) ->
             Sub.none
 
-        ( Primitive primitive modelValue, _ ) ->
+        ( Primitive primitive stateValue, _ ) ->
             case lookupControl primitive path config of
                 Just control ->
-                    control.subscriptions modelValue
+                    control.subscriptions stateValue
                         |> Sub.map (msgMapper config path)
 
                 Nothing ->
@@ -994,28 +994,28 @@ subscriptions config path type_ model =
                 , subscriptions config ("2" :: path) cType c
                 ]
 
-        ( Record _ fieldModels, RecordType _ fieldTypes ) ->
-            List.Extra.zip fieldModels fieldTypes
+        ( Record _ fieldStates, RecordType _ fieldTypes ) ->
+            List.Extra.zip fieldStates fieldTypes
                 |> List.map
-                    (\( fieldModel, ( fieldName, fieldType ) ) ->
-                        subscriptions config (fieldName :: path) fieldType fieldModel
+                    (\( fieldState, ( fieldName, fieldType ) ) ->
+                        subscriptions config (fieldName :: path) fieldType fieldState
                     )
                 |> Sub.batch
 
-        ( Collection itemModels, ListType _ itemType ) ->
-            itemModels
-                |> List.indexedMap (\idx itemModel -> subscriptions config (String.fromInt idx :: path) itemType itemModel)
+        ( Collection itemStates, ListType _ itemType ) ->
+            itemStates
+                |> List.indexedMap (\idx itemState -> subscriptions config (String.fromInt idx :: path) itemType itemState)
                 |> Sub.batch
 
-        ( Sum _ variantModels, CustomType _ firstNamedVariantType restNamedVariantTypes ) ->
-            List.Extra.zip variantModels (firstNamedVariantType :: restNamedVariantTypes)
+        ( Sum _ variantStates, CustomType _ firstNamedVariantType restNamedVariantTypes ) ->
+            List.Extra.zip variantStates (firstNamedVariantType :: restNamedVariantTypes)
                 |> List.concatMap
-                    (\( argModels, ( variantName, variantType ) ) ->
-                        argModels
+                    (\( argStates, ( variantName, variantType ) ) ->
+                        argStates
                             |> List.Extra.zip (variantTypeToArgsList variantType)
                             |> List.indexedMap
-                                (\idx ( argType, argModel ) ->
-                                    subscriptions config (String.fromInt idx :: variantName :: path) argType argModel
+                                (\idx ( argType, argState ) ->
+                                    subscriptions config (String.fromInt idx :: variantName :: path) argType argState
                                 )
                     )
                 |> Sub.batch
@@ -1038,10 +1038,10 @@ subscriptions config path type_ model =
 
 
 recalculate : Config formMsg msg output -> State -> Result (List Error) output
-recalculate config model =
+recalculate config state =
     let
         ( parsedValue, parsingErrors ) =
-            recalculateHelp config rootPath (IR.irType config.outputGadget) model
+            recalculateHelp config rootPath (IR.irType config.outputGadget) state
     in
     case ( parsingErrors, IR.toOutput config.outputGadget parsedValue ) of
         ( [], Ok output ) ->
@@ -1080,15 +1080,15 @@ recalculate config model =
 
 
 recalculateHelp : Config formMsg msg output -> Path -> Type -> State -> ( Value, List Error )
-recalculateHelp config path type_ model =
-    case ( model, type_ ) of
+recalculateHelp config path type_ state =
+    case ( state, type_ ) of
         ( Unit, _ ) ->
             ( UnitValue, [] )
 
-        ( Primitive primitive modelValue, _ ) ->
+        ( Primitive primitive stateValue, _ ) ->
             case lookupControl primitive path config of
                 Just control ->
-                    case control.submit path modelValue of
+                    case control.submit path stateValue of
                         Ok value ->
                             ( value, [] )
 
@@ -1123,27 +1123,27 @@ recalculateHelp config path type_ model =
             in
             ( TripleValue aValue bValue cValue, aErrs ++ bErrs ++ cErrs )
 
-        ( Collection itemModels, ListType _ itemType ) ->
+        ( Collection itemStates, ListType _ itemType ) ->
             let
                 ( itemValues, errors ) =
                     List.indexedMap
-                        (\idx itemModel ->
-                            recalculateHelp config (String.fromInt idx :: path) itemType itemModel
+                        (\idx itemState ->
+                            recalculateHelp config (String.fromInt idx :: path) itemType itemState
                         )
-                        itemModels
+                        itemStates
                         |> List.unzip
             in
             ( ListValue itemValues, List.concat errors )
 
-        ( Record _ fieldModels, RecordType _ fieldTypes ) ->
+        ( Record _ fieldStates, RecordType _ fieldTypes ) ->
             let
                 ( namedValues, errors ) =
-                    List.Extra.zip fieldModels fieldTypes
+                    List.Extra.zip fieldStates fieldTypes
                         |> List.map
-                            (\( fieldModel, ( fieldName, fieldType ) ) ->
+                            (\( fieldState, ( fieldName, fieldType ) ) ->
                                 let
                                     ( value, errs ) =
-                                        recalculateHelp config (fieldName :: path) fieldType fieldModel
+                                        recalculateHelp config (fieldName :: path) fieldType fieldState
                                 in
                                 ( ( fieldName, value ), errs )
                             )
@@ -1151,24 +1151,24 @@ recalculateHelp config path type_ model =
             in
             ( RecordValue namedValues, List.concat errors )
 
-        ( Sum selected variantModels, CustomType _ firstNamedVariantType restNamedVariantTypes ) ->
+        ( Sum selected variantStates, CustomType _ firstNamedVariantType restNamedVariantTypes ) ->
             let
                 maybe =
-                    List.Extra.zip variantModels (firstNamedVariantType :: restNamedVariantTypes)
+                    List.Extra.zip variantStates (firstNamedVariantType :: restNamedVariantTypes)
                         |> List.Extra.getAt selected
                         |> Maybe.map
-                            (\( thisVariantModel, ( thisVariantName, thisVariantType ) ) ->
+                            (\( thisVariantState, ( thisVariantName, thisVariantType ) ) ->
                                 let
-                                    argModelsAndTypes =
+                                    argStatesAndTypes =
                                         List.Extra.zip
-                                            thisVariantModel
+                                            thisVariantState
                                             (variantTypeToArgsList thisVariantType)
                                 in
                                 List.indexedMap
-                                    (\argIdx ( thisArgModel, thisArgType ) ->
-                                        recalculateHelp config (String.fromInt argIdx :: thisVariantName :: path) thisArgType thisArgModel
+                                    (\argIdx ( thisArgState, thisArgType ) ->
+                                        recalculateHelp config (String.fromInt argIdx :: thisVariantName :: path) thisArgType thisArgState
                                     )
-                                    argModelsAndTypes
+                                    argStatesAndTypes
                                     |> List.unzip
                                     |> Tuple.mapFirst
                                         (argsListToVariantValue
