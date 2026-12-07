@@ -3,6 +3,7 @@ module Gadget.Adapter.Form.Internal.Form exposing
     , FormFunctions
     , Model
     , Msg
+    , State
     , customLabels
     , end
     , label
@@ -23,7 +24,6 @@ import Html.Attributes as HA
 import Html.Events as HE
 import List.Extra
 import Result.Extra
-import Set
 
 
 
@@ -40,13 +40,13 @@ import Set
 
 
 type alias FormFunctions formMsg appMsg output =
-    { init : ( Model, Cmd appMsg )
-    , load : output -> Result (List Error) Model
-    , update : Msg formMsg -> Model -> ( Model, Cmd appMsg )
-    , notify : formMsg -> Model -> Model
-    , view : Model -> H.Html appMsg
-    , subscriptions : Model -> Sub appMsg
-    , submit : Model -> Result (List Error) output
+    { init : ( Model output, Cmd appMsg )
+    , load : output -> Result (List Error) (Model output)
+    , update : Msg formMsg -> Model output -> ( Model output, Cmd appMsg )
+    , notify : formMsg -> Model output -> Model output
+    , view : Model output -> H.Html appMsg
+    , subscriptions : Model output -> Sub appMsg
+    , submit : Model output -> Result (List Error) output
     }
 
 
@@ -54,12 +54,16 @@ type alias Msg formMsg =
     Internal.Msg formMsg
 
 
-type Model
-    = Sum Int (List (List Model))
-    | Collection (List Model)
-    | Record Int (List Model)
-    | Pair Model Model
-    | Triple Model Model Model
+type Model output
+    = Model { state : State, result : Result (List Error) output }
+
+
+type State
+    = Sum Int (List (List State))
+    | Collection (List State)
+    | Record Int (List State)
+    | Pair State State
+    | Triple State State State
     | Unit
     | Primitive Primitive Value
 
@@ -152,29 +156,54 @@ end (Form config) =
             IR.irType config.outputGadget
 
         init_ =
-            init config rootPath outputType
+            let
+                ( initialState, cmd ) =
+                    init config rootPath outputType
+            in
+            ( Model
+                { state = initialState
+                , result = recalculate config initialState
+                }
+            , cmd
+            )
 
-        update_ msg model =
-            update config rootPath outputType msg model
+        update_ msg (Model { state }) =
+            let
+                ( updatedState, cmd ) =
+                    update config rootPath outputType msg state
+            in
+            ( Model
+                { state = updatedState
+                , result = recalculate config updatedState
+                }
+            , cmd
+            )
 
         load_ output =
             output
                 |> IR.fromInput config.outputGadget
                 |> load config rootPath outputType
+                |> Result.map
+                    (\loadedState ->
+                        Model
+                            { state = loadedState
+                            , result = recalculate config loadedState
+                            }
+                    )
 
         notify_ formMsg model =
             update_ (FormMsg formMsg) model
                 |> Tuple.first
 
-        view_ model =
-            view config rootPath outputType model
+        view_ (Model { state, result }) =
+            view config rootPath result outputType state
                 |> H.form []
 
-        subscriptions_ model =
-            subscriptions config rootPath outputType model
+        subscriptions_ (Model { state }) =
+            subscriptions config rootPath outputType state
 
-        submit_ model =
-            submit config model
+        submit_ (Model { result }) =
+            result
     in
     { init = init_
     , load = load_
@@ -219,7 +248,7 @@ withTopLevelView :
     ({ switchActiveField : Int -> appMsg
      , activeField : Int
      , fieldViews : List (H.Html appMsg)
-     , result : Result (Set.Set Int) output
+     , result : Result (Dict.Dict Path (List String)) output
      }
      -> List (H.Html appMsg)
     )
@@ -246,7 +275,7 @@ init :
     Config formMsg appMsg output
     -> Path
     -> Type
-    -> ( Model, Cmd appMsg )
+    -> ( State, Cmd appMsg )
 init config path type_ =
     let
         makePrimitive primitive control =
@@ -260,7 +289,7 @@ init config path type_ =
     in
     case Dict.get path config.overrides of
         Just control ->
-            makePrimitive OtherPrimitive control |> Debug.log "just init"
+            makePrimitive OtherPrimitive control
 
         Nothing ->
             case type_ of
@@ -386,7 +415,7 @@ init config path type_ =
 -}
 
 
-load : Config formMsg appMsg output -> Path -> Type -> Value -> Result (List Error) Model
+load : Config formMsg appMsg output -> Path -> Type -> Value -> Result (List Error) State
 load config path type_ value =
     let
         loadPrimitive primitive control =
@@ -531,8 +560,8 @@ update :
     -> Path
     -> Type
     -> Msg formMsg
-    -> Model
-    -> ( Model, Cmd appMsg )
+    -> State
+    -> ( State, Cmd appMsg )
 update config modelPath type_ msg model =
     case ( model, type_ ) of
         ( Unit, _ ) ->
@@ -541,16 +570,6 @@ update config modelPath type_ msg model =
         ( Primitive primitive controlModel, _ ) ->
             case lookupControl primitive modelPath config of
                 Just control ->
-                    let
-                        _ =
-                            Debug.log "just branch" ()
-
-                        _ =
-                            Debug.log "path" modelPath
-
-                        _ =
-                            Debug.log "overrides" (Dict.keys config.overrides)
-                    in
                     case msg of
                         FormMsg formMsg ->
                             ( Primitive primitive (control.notify formMsg controlModel)
@@ -571,10 +590,6 @@ update config modelPath type_ msg model =
                                 ( model, Cmd.none )
 
                 Nothing ->
-                    let
-                        _ =
-                            Debug.log "nothing branch" ()
-                    in
                     ( model, Cmd.none )
 
         ( Pair aModel bModel, PairType _ aType bType ) ->
@@ -741,7 +756,6 @@ lookupControl primitive path config =
 
         OtherPrimitive ->
             Dict.get path config.overrides
-                |> Debug.log "lookup"
 
 
 
@@ -760,33 +774,33 @@ lookupControl primitive path config =
 view :
     Config formMsg appMsg output
     -> Path
+    -> Result (List Error) output
     -> Type
-    -> Model
+    -> State
     -> List (H.Html appMsg)
-view config path type_ model =
+view config path result type_ model =
     let
         errors =
-            case submit config model of
-                Ok _ ->
-                    Dict.empty
-
-                Err errs ->
+            Result.mapError
+                (\errs ->
                     errs
                         |> List.Extra.gatherEqualsBy .path
                         |> List.map (\( e, es ) -> ( e.path, e.error :: List.map .error es ))
                         |> Dict.fromList
+                )
+                result
     in
     viewHelp config errors path type_ model
 
 
 viewHelp :
     Config formMsg appMsg output
-    -> Dict.Dict Path (List String)
+    -> Result (Dict.Dict Path (List String)) output
     -> Path
     -> Type
-    -> Model
+    -> State
     -> List (H.Html appMsg)
-viewHelp config errors path type_ model =
+viewHelp config result path type_ model =
     let
         id =
             pathToString path
@@ -818,11 +832,14 @@ viewHelp config errors path type_ model =
                         , control.view id primitiveModel
                             |> H.map (msgMapper config path)
                         , H.div []
-                            (case Dict.get path errors of
-                                Just errorStrings ->
+                            (case Result.mapError (Dict.get path) result of
+                                Err (Just errorStrings) ->
                                     List.map config.viewFeedback errorStrings
 
-                                Nothing ->
+                                Err Nothing ->
+                                    []
+
+                                Ok _ ->
                                     []
                             )
                         ]
@@ -836,14 +853,14 @@ viewHelp config errors path type_ model =
                     List.Extra.zip fieldTypes fieldModels
                         |> List.concatMap
                             (\( ( fieldName, fieldType ), fieldModel ) ->
-                                viewHelp config errors (fieldName :: path) fieldType fieldModel
+                                viewHelp config result (fieldName :: path) fieldType fieldModel
                             )
             in
             -- optionalLabel :: fields
             optionalLabel
                 :: (if path == rootPath then
                         config.viewTopLevel
-                            { result = Err Set.empty
+                            { result = result
                             , fieldViews = fieldViews
                             , activeField = selected
                             , switchActiveField = \newSelected -> msgMapper config path (RouteToSelf (IR.fromInput Gadget.int newSelected))
@@ -858,7 +875,7 @@ viewHelp config errors path type_ model =
                 :: List.concat
                     (List.indexedMap
                         (\idx itemModel ->
-                            viewHelp config errors (String.fromInt idx :: path) itemType itemModel
+                            viewHelp config result (String.fromInt idx :: path) itemType itemModel
                         )
                         itemModels
                     )
@@ -866,16 +883,16 @@ viewHelp config errors path type_ model =
         ( Pair aModel bModel, PairType _ aType bType ) ->
             optionalLabel
                 :: List.concat
-                    [ viewHelp config errors ("0" :: path) aType aModel
-                    , viewHelp config errors ("1" :: path) bType bModel
+                    [ viewHelp config result ("0" :: path) aType aModel
+                    , viewHelp config result ("1" :: path) bType bModel
                     ]
 
         ( Triple aModel bModel cModel, TripleType _ aType bType cType ) ->
             optionalLabel
                 :: List.concat
-                    [ viewHelp config errors ("0" :: path) aType aModel
-                    , viewHelp config errors ("1" :: path) bType bModel
-                    , viewHelp config errors ("2" :: path) cType cModel
+                    [ viewHelp config result ("0" :: path) aType aModel
+                    , viewHelp config result ("1" :: path) bType bModel
+                    , viewHelp config result ("2" :: path) cType cModel
                     ]
 
         ( Sum selected variantModels, CustomType _ firstNamedVariantType restNamedVariantTypes ) ->
@@ -897,7 +914,7 @@ viewHelp config errors path type_ model =
                         args =
                             List.indexedMap
                                 (\idx ( argType, argModel ) ->
-                                    viewHelp config errors (String.fromInt idx :: variantName :: path) argType argModel
+                                    viewHelp config result (String.fromInt idx :: variantName :: path) argType argModel
                                 )
                                 argTypesAndModels
                                 |> List.concat
@@ -949,7 +966,7 @@ viewHelp config errors path type_ model =
 -}
 
 
-subscriptions : Config formMsg appMsg output -> Path -> Type -> Model -> Sub appMsg
+subscriptions : Config formMsg appMsg output -> Path -> Type -> State -> Sub appMsg
 subscriptions config path type_ model =
     case ( model, type_ ) of
         ( Unit, _ ) ->
@@ -1020,11 +1037,11 @@ subscriptions config path type_ model =
 -}
 
 
-submit : Config formMsg msg output -> Model -> Result (List Error) output
-submit config model =
+recalculate : Config formMsg msg output -> State -> Result (List Error) output
+recalculate config model =
     let
         ( parsedValue, parsingErrors ) =
-            submitHelp config rootPath (IR.irType config.outputGadget) model
+            recalculateHelp config rootPath (IR.irType config.outputGadget) model
     in
     case ( parsingErrors, IR.toOutput config.outputGadget parsedValue ) of
         ( [], Ok output ) ->
@@ -1062,8 +1079,8 @@ submit config model =
             Err (parsingErrors ++ filteredValidationErrors)
 
 
-submitHelp : Config formMsg msg output -> Path -> Type -> Model -> ( Value, List Error )
-submitHelp config path type_ model =
+recalculateHelp : Config formMsg msg output -> Path -> Type -> State -> ( Value, List Error )
+recalculateHelp config path type_ model =
     case ( model, type_ ) of
         ( Unit, _ ) ->
             ( UnitValue, [] )
@@ -1086,23 +1103,23 @@ submitHelp config path type_ model =
         ( Pair a b, PairType _ aType bType ) ->
             let
                 ( aValue, aErrs ) =
-                    submitHelp config ("0" :: path) aType a
+                    recalculateHelp config ("0" :: path) aType a
 
                 ( bValue, bErrs ) =
-                    submitHelp config ("1" :: path) bType b
+                    recalculateHelp config ("1" :: path) bType b
             in
             ( PairValue aValue bValue, aErrs ++ bErrs )
 
         ( Triple a b c, TripleType _ aType bType cType ) ->
             let
                 ( aValue, aErrs ) =
-                    submitHelp config ("0" :: path) aType a
+                    recalculateHelp config ("0" :: path) aType a
 
                 ( bValue, bErrs ) =
-                    submitHelp config ("1" :: path) bType b
+                    recalculateHelp config ("1" :: path) bType b
 
                 ( cValue, cErrs ) =
-                    submitHelp config ("2" :: path) cType c
+                    recalculateHelp config ("2" :: path) cType c
             in
             ( TripleValue aValue bValue cValue, aErrs ++ bErrs ++ cErrs )
 
@@ -1111,7 +1128,7 @@ submitHelp config path type_ model =
                 ( itemValues, errors ) =
                     List.indexedMap
                         (\idx itemModel ->
-                            submitHelp config (String.fromInt idx :: path) itemType itemModel
+                            recalculateHelp config (String.fromInt idx :: path) itemType itemModel
                         )
                         itemModels
                         |> List.unzip
@@ -1126,7 +1143,7 @@ submitHelp config path type_ model =
                             (\( fieldModel, ( fieldName, fieldType ) ) ->
                                 let
                                     ( value, errs ) =
-                                        submitHelp config (fieldName :: path) fieldType fieldModel
+                                        recalculateHelp config (fieldName :: path) fieldType fieldModel
                                 in
                                 ( ( fieldName, value ), errs )
                             )
@@ -1149,7 +1166,7 @@ submitHelp config path type_ model =
                                 in
                                 List.indexedMap
                                     (\argIdx ( thisArgModel, thisArgType ) ->
-                                        submitHelp config (String.fromInt argIdx :: thisVariantName :: path) thisArgType thisArgModel
+                                        recalculateHelp config (String.fromInt argIdx :: thisVariantName :: path) thisArgType thisArgModel
                                     )
                                     argModelsAndTypes
                                     |> List.unzip

@@ -13,7 +13,6 @@ module Gadget.Adapter.Form.Internal.Types exposing
 import Dict exposing (Dict)
 import Gadget.IR as IR exposing (Error, Value)
 import Html as H
-import Set
 
 
 type Router controlMsg formMsg appMsg
@@ -75,7 +74,7 @@ type alias Config formMsg appMsg output =
         { switchActiveField : Int -> appMsg
         , activeField : Int
         , fieldViews : List (H.Html appMsg)
-        , result : Result (Set.Set Int) output
+        , result : Result (Dict.Dict Path (List String)) output
         }
         -> List (H.Html appMsg)
     , msgToAppMsg : Msg formMsg -> appMsg

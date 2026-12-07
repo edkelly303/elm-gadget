@@ -27,7 +27,7 @@ import Time
 
 
 type alias AppModel =
-    { formModel : Form.Model
+    { formModel : Form.Model Foo
     , output : Result (List Gadget.IR.Error) Foo
     }
 

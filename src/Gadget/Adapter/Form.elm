@@ -18,15 +18,14 @@ import Gadget.Adapter.Form.Internal.Form as F
 import Gadget.Adapter.Form.Internal.Types as I
 import Gadget.IR as IR
 import Html as H
-import Set exposing (Set)
 
 
 type alias Form formMsg appMsg output =
     F.Form formMsg appMsg output
 
 
-type alias Model =
-    F.Model
+type alias Model output =
+    F.Model output
 
 
 type alias Msg formMsg =
@@ -46,43 +45,43 @@ fromControl toAppMsg (I.Control ( gadget, controls )) =
         controls
 
 
-init : Form formMsg appMsg output -> ( Model, Cmd appMsg )
+init : Form formMsg appMsg output -> ( Model output, Cmd appMsg )
 init builder =
     F.end builder
         |> .init
 
 
-load : Form formMsg appMsg output -> output -> Result (List IR.Error) Model
+load : Form formMsg appMsg output -> output -> Result (List IR.Error) (Model output)
 load builder =
     F.end builder
         |> .load
 
 
-update : Form formMsg appMsg output -> Msg formMsg -> Model -> ( Model, Cmd appMsg )
+update : Form formMsg appMsg output -> Msg formMsg -> Model output -> ( Model output, Cmd appMsg )
 update builder =
     F.end builder
         |> .update
 
 
-view : Form formMsg appMsg output -> Model -> H.Html appMsg
+view : Form formMsg appMsg output -> Model output -> H.Html appMsg
 view builder =
     F.end builder
         |> .view
 
 
-subscriptions : Form formMsg appMsg output -> Model -> Sub appMsg
+subscriptions : Form formMsg appMsg output -> Model output -> Sub appMsg
 subscriptions builder =
     F.end builder
         |> .subscriptions
 
 
-submit : Form formMsg appMsg output -> Model -> Result (List IR.Error) output
+submit : Form formMsg appMsg output -> Model output -> Result (List IR.Error) output
 submit builder =
     F.end builder
         |> .submit
 
 
-notify : Form formMsg appMsg output -> formMsg -> Model -> Model
+notify : Form formMsg appMsg output -> formMsg -> Model output -> Model output
 notify builder =
     F.end builder
         |> .notify
@@ -102,7 +101,7 @@ withTopLevelView :
     ({ switchActiveField : Int -> appMsg
      , activeField : Int
      , fieldViews : List (H.Html appMsg)
-     , result : Result (Set Int) output
+     , result : Result (Dict.Dict I.Path (List String)) output
      }
      -> List (H.Html appMsg)
     )
