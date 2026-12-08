@@ -7,7 +7,8 @@ module Gadget exposing
     , RecordGadgetBuilder, record, field, endRecord
     , CustomGadgetBuilder, custom, variant0, variant1, variant2, variant3
     , variant4, variant5, endCustom
-    , map, filterMap, lazy
+    , lazy
+    , map, filterMap, mapError
     )
 
 {-| This module is for application developers who want to create Gadgets and use
@@ -93,9 +94,14 @@ If you want to make your own adapters, see the [`Gadget.IR`](Gadget-IR) module.
 @docs variant4, variant5, endCustom
 
 
+# Recursive types
+
+@docs lazy
+
+
 # Transforming Gadgets
 
-@docs map, filterMap, lazy
+@docs map, filterMap, mapError
 
 -}
 
@@ -1037,6 +1043,18 @@ filterMap aToB bToA (Gadget prev) =
                                 |> Result.mapError (List.map (\error -> { path = path, error = error }))
                         )
         , irType = prev.irType
+        }
+
+
+mapError : (String -> String) -> Gadget a -> Gadget a
+mapError f (Gadget gadget) =
+    Gadget
+        { gadget
+            | toOutput =
+                \path value ->
+                    gadget.toOutput path value
+                        |> Result.mapError
+                            (List.map (\e -> { e | error = f e.error }))
         }
 
 
