@@ -38,7 +38,7 @@ type alias InternalControlData formMsg appMsg =
     , load : Value -> Result (List Error) Value
     , dummyOutputValue : Value
     , update : Value -> Value -> ( Value, Cmd (Router Value formMsg appMsg) )
-    , notify : formMsg -> Value -> Value
+    , notify : formMsg -> Value -> ( Value, Cmd (Router Value formMsg appMsg) )
     , view : String -> Value -> H.Html (Router Value formMsg appMsg)
     , subscriptions : Value -> Sub (Router Value formMsg appMsg)
     , submit : Path -> Value -> Result (List Error) Value

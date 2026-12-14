@@ -220,7 +220,7 @@ advanced :
     , init : ( model, Cmd (C.Send controlMsg formMsg appMsg) )
     , load : output -> model
     , update : controlMsg -> model -> ( model, Cmd (C.Send controlMsg formMsg appMsg) )
-    , notify : formMsg -> model -> model
+    , notify : formMsg -> model -> ( model, Cmd (C.Send controlMsg formMsg appMsg) )
     , view : String -> model -> H.Html (C.Send controlMsg formMsg appMsg)
     , subscriptions : model -> Sub (C.Send controlMsg formMsg appMsg)
     , submit : model -> Result String output

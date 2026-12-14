@@ -81,7 +81,7 @@ submit builder =
         |> .submit
 
 
-notify : Form formMsg appMsg output -> formMsg -> Model output -> Model output
+notify : Form formMsg appMsg output -> formMsg -> Model output -> ( Model output, Cmd appMsg )
 notify builder =
     F.end builder
         |> .notify

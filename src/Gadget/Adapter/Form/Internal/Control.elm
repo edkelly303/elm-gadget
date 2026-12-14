@@ -63,7 +63,7 @@ sandbox args =
         , init = ( args.init, Cmd.none )
         , load = args.load
         , update = \msg model -> ( args.update msg model, Cmd.none )
-        , notify = \_ model -> model
+        , notify = \_ model -> ( model, Cmd.none )
         , view = \id model -> args.view id model |> H.map Internal.RouteToSelf
         , subscriptions = \_ -> Sub.none
         , submit = args.submit
@@ -90,7 +90,7 @@ element args =
         , init = args.init |> Tuple.mapSecond (Cmd.map Internal.RouteToSelf)
         , load = args.load
         , update = \msg model -> args.update msg model |> Tuple.mapSecond (Cmd.map Internal.RouteToSelf)
-        , notify = \_ model -> model
+        , notify = \_ model -> ( model, Cmd.none )
         , view = \id model -> args.view id model |> H.map Internal.RouteToSelf
         , subscriptions = \model -> args.subscriptions model |> Sub.map Internal.RouteToSelf
         , submit = args.submit
@@ -104,7 +104,7 @@ new :
     , init : ( model, Cmd (Send controlMsg formMsg appMsg) )
     , load : output -> model
     , update : controlMsg -> model -> ( model, Cmd (Send controlMsg formMsg appMsg) )
-    , notify : formMsg -> model -> model
+    , notify : formMsg -> model -> ( model, Cmd (Send controlMsg formMsg appMsg) )
     , view : String -> model -> H.Html (Send controlMsg formMsg appMsg)
     , subscriptions : model -> Sub (Send controlMsg formMsg appMsg)
     , submit : model -> Result String output
@@ -158,10 +158,21 @@ new builder =
                         )
         , notify =
             \formMsg modelValue ->
-                IR.toOutput builder.modelGadget modelValue
-                    |> Result.map (builder.notify formMsg)
-                    |> Result.map (IR.fromInput builder.modelGadget)
-                    |> Result.withDefault modelValue
+                let
+                    result =
+                        Result.map (builder.notify formMsg)
+                            (IR.toOutput builder.modelGadget modelValue)
+                in
+                case result of
+                    Ok ( newModelValue, command ) ->
+                        ( IR.fromInput builder.modelGadget newModelValue
+                        , command |> Cmd.map controlMsgToValue
+                        )
+
+                    Err _ ->
+                        ( modelValue
+                        , Cmd.none
+                        )
         , view =
             \id modelValue ->
                 Result.map (builder.view id) (IR.toOutput builder.modelGadget modelValue)

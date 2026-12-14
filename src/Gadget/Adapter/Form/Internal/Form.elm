@@ -43,7 +43,7 @@ type alias FormFunctions formMsg appMsg output =
     { init : ( Model output, Cmd appMsg )
     , load : output -> Result (List Error) (Model output)
     , update : Msg formMsg -> Model output -> ( Model output, Cmd appMsg )
-    , notify : formMsg -> Model output -> Model output
+    , notify : formMsg -> Model output -> ( Model output, Cmd appMsg )
     , view : Model output -> H.Html appMsg
     , subscriptions : Model output -> Sub appMsg
     , submit : Model output -> Result (List Error) output
@@ -193,7 +193,6 @@ end (Form config) =
 
         notify_ formMsg model =
             update_ (FormMsg formMsg) model
-                |> Tuple.first
 
         view_ (Model { state, result }) =
             view config rootPath result outputType state
@@ -572,8 +571,12 @@ update config statePath type_ msg state =
                 Just control ->
                     case msg of
                         FormMsg formMsg ->
-                            ( Primitive primitive (control.notify formMsg controlState)
-                            , Cmd.none
+                            let
+                                ( newControlState, controlCmd ) =
+                                    control.notify formMsg controlState
+                            in
+                            ( Primitive primitive newControlState
+                            , Cmd.map (msgMapper config statePath) controlCmd
                             )
 
                         ControlMsg msgPath controlMsg ->
