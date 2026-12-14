@@ -136,7 +136,7 @@ clockControl =
         , msgGadget = Gadget.unit
         , outputGadget = Gadget.int
         , init = ( 0, Cmd.none )
-        , load = identity
+        , load = \input -> ( input, Cmd.none )
         , update = \() model -> ( model + 1, Cmd.none )
         , view = \id model -> H.text ("Time elapsed: " ++ String.fromInt model ++ " seconds")
         , subscriptions = \model -> Time.every 1000 (always ())
@@ -152,7 +152,7 @@ barControl =
         , msgGadget = Gadget.string
         , outputGadget = Gadget.string
         , init = ( "", Cmd.none )
-        , load = identity
+        , load = \input -> ( input, Cmd.none )
         , update =
             \msg model ->
                 ( msg
@@ -193,7 +193,7 @@ quxControl =
         , msgGadget = Gadget.string
         , outputGadget = Gadget.int
         , init = ( "", Cmd.none )
-        , load = String.fromInt
+        , load = \input -> ( String.fromInt input, Cmd.none )
         , update =
             \msg model ->
                 ( msg
@@ -258,15 +258,12 @@ main =
 init : () -> ( AppModel, Cmd AppMsg )
 init flags =
     let
-        ( formModel0, formCmd ) =
-            Form.init form
-
-        formModel =
+        ( formModel, formCmd ) =
             Form.load form
                 { qux = 100
                 , zod = Just "hello"
                 }
-                |> Result.withDefault formModel0
+                |> Result.withDefault (Form.init form)
     in
     ( { formModel = formModel, output = Err [] }
     , formCmd
