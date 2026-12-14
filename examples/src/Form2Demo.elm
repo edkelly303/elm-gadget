@@ -160,12 +160,14 @@ barControl =
                 )
         , notify =
             \formMsg model ->
-                case formMsg of
+                ( case formMsg of
                     AppSentMsgToForm string ->
                         string
 
                     _ ->
                         model
+                , Cmd.none
+                )
         , view = textInput
         , subscriptions = always Sub.none
         , submit = Ok
@@ -199,12 +201,14 @@ quxControl =
                 )
         , notify =
             \formMsg model ->
-                case formMsg of
+                ( case formMsg of
                     BarSentMsgToForm string ->
                         string
 
                     _ ->
                         model
+                , Cmd.none
+                )
         , view = textInput
         , subscriptions = always Sub.none
         , submit = \model -> String.toInt model |> Result.fromMaybe "⚠️ This must be an integer"
@@ -288,11 +292,11 @@ update msg model =
 
         QuxSentMsgToApp string ->
             let
-                formModel =
+                ( formModel, cmd ) =
                     Form.notify form (AppSentMsgToForm string) model.formModel
             in
             ( { model | formModel = formModel }
-            , Cmd.none
+            , cmd
             )
 
 
