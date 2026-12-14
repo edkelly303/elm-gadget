@@ -35,7 +35,7 @@ type InternalControl formMsg appMsg output
 
 type alias InternalControlData formMsg appMsg =
     { init : ( Value, Cmd (Router Value formMsg appMsg) )
-    , load : Value -> Result (List Error) Value
+    , load : Value -> Result (List Error) ( Value, Cmd (Router Value formMsg appMsg) )
     , dummyOutputValue : Value
     , update : Value -> Value -> ( Value, Cmd (Router Value formMsg appMsg) )
     , notify : formMsg -> Value -> ( Value, Cmd (Router Value formMsg appMsg) )

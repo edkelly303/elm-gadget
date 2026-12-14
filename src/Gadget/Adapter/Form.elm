@@ -51,7 +51,7 @@ init builder =
         |> .init
 
 
-load : Form formMsg appMsg output -> output -> Result (List IR.Error) (Model output)
+load : Form formMsg appMsg output -> output -> Result (List IR.Error) ( Model output, Cmd appMsg )
 load builder =
     F.end builder
         |> .load

@@ -61,7 +61,7 @@ sandbox args =
         , msgGadget = args.msgGadget
         , outputGadget = args.outputGadget
         , init = ( args.init, Cmd.none )
-        , load = args.load
+        , load = \input -> ( args.load input, Cmd.none )
         , update = \msg model -> ( args.update msg model, Cmd.none )
         , notify = \_ model -> ( model, Cmd.none )
         , view = \id model -> args.view id model |> H.map Internal.RouteToSelf
@@ -72,7 +72,7 @@ sandbox args =
 
 element :
     { init : ( model, Cmd msg )
-    , load : output -> model
+    , load : output -> ( model, Cmd msg )
     , update : msg -> model -> ( model, Cmd msg )
     , view : String -> model -> H.Html msg
     , subscriptions : model -> Sub msg
@@ -88,7 +88,7 @@ element args =
         , msgGadget = args.msgGadget
         , outputGadget = args.outputGadget
         , init = args.init |> Tuple.mapSecond (Cmd.map Internal.RouteToSelf)
-        , load = args.load
+        , load = \input -> args.load input |> Tuple.mapSecond (Cmd.map Internal.RouteToSelf)
         , update = \msg model -> args.update msg model |> Tuple.mapSecond (Cmd.map Internal.RouteToSelf)
         , notify = \_ model -> ( model, Cmd.none )
         , view = \id model -> args.view id model |> H.map Internal.RouteToSelf
@@ -102,7 +102,7 @@ new :
     , msgGadget : IR.Gadget controlMsg
     , outputGadget : IR.Gadget output
     , init : ( model, Cmd (Send controlMsg formMsg appMsg) )
-    , load : output -> model
+    , load : output -> ( model, Cmd (Send controlMsg formMsg appMsg) )
     , update : controlMsg -> model -> ( model, Cmd (Send controlMsg formMsg appMsg) )
     , notify : formMsg -> model -> ( model, Cmd (Send controlMsg formMsg appMsg) )
     , view : String -> model -> H.Html (Send controlMsg formMsg appMsg)
@@ -136,7 +136,12 @@ new builder =
             \outputValue ->
                 IR.toOutput builder.outputGadget outputValue
                     |> Result.map builder.load
-                    |> Result.map (IR.fromInput builder.modelGadget)
+                    |> Result.map
+                        (\( model, command ) ->
+                            ( IR.fromInput builder.modelGadget model
+                            , command |> Cmd.map controlMsgToValue
+                            )
+                        )
         , dummyOutputValue = Default.forGadget builder.outputGadget
         , update =
             \controlMsg modelValue ->

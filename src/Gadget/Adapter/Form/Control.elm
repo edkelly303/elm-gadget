@@ -218,7 +218,7 @@ advanced :
     , msgGadget : G.Gadget controlMsg
     , outputGadget : G.Gadget output
     , init : ( model, Cmd (C.Send controlMsg formMsg appMsg) )
-    , load : output -> model
+    , load : output -> ( model, Cmd (C.Send controlMsg formMsg appMsg) )
     , update : controlMsg -> model -> ( model, Cmd (C.Send controlMsg formMsg appMsg) )
     , notify : formMsg -> model -> ( model, Cmd (C.Send controlMsg formMsg appMsg) )
     , view : String -> model -> H.Html (C.Send controlMsg formMsg appMsg)
@@ -261,7 +261,7 @@ sandbox args =
 
 element :
     { init : ( model, Cmd msg )
-    , load : output -> model
+    , load : output -> ( model, Cmd msg )
     , update : msg -> model -> ( model, Cmd msg )
     , view : String -> model -> H.Html msg
     , subscriptions : model -> Sub msg

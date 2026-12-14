@@ -41,7 +41,7 @@ import Result.Extra
 
 type alias FormFunctions formMsg appMsg output =
     { init : ( Model output, Cmd appMsg )
-    , load : output -> Result (List Error) (Model output)
+    , load : output -> Result (List Error) ( Model output, Cmd appMsg )
     , update : Msg formMsg -> Model output -> ( Model output, Cmd appMsg )
     , notify : formMsg -> Model output -> ( Model output, Cmd appMsg )
     , view : Model output -> H.Html appMsg
@@ -184,11 +184,13 @@ end (Form config) =
                 |> IR.fromInput config.outputGadget
                 |> load config rootPath outputType
                 |> Result.map
-                    (\loadedState ->
-                        Model
+                    (\( loadedState, loadedCmd ) ->
+                        ( Model
                             { state = loadedState
                             , result = recalculate config loadedState
                             }
+                        , loadedCmd
+                        )
                     )
 
         notify_ formMsg model =
@@ -414,12 +416,22 @@ init config path type_ =
 -}
 
 
-load : Config formMsg appMsg output -> Path -> Type -> Value -> Result (List Error) State
+load :
+    Config formMsg appMsg output
+    -> Path
+    -> Type
+    -> Value
+    -> Result (List Error) ( State, Cmd appMsg )
 load config path type_ value =
     let
         loadPrimitive primitive control =
             control.load value
-                |> Result.map (Primitive primitive)
+                |> Result.map
+                    (\( mdl, cmd ) ->
+                        ( Primitive primitive mdl
+                        , Cmd.map (msgMapper config path) cmd
+                        )
+                    )
     in
     case Dict.get path config.overrides of
         Just control ->
@@ -428,7 +440,7 @@ load config path type_ value =
         Nothing ->
             case ( value, type_ ) of
                 ( UnitValue, UnitType _ ) ->
-                    Ok Unit
+                    Ok ( Unit, Cmd.none )
 
                 ( IntValue _, IntType _ ) ->
                     loadPrimitive IntPrimitive config.int
@@ -446,28 +458,42 @@ load config path type_ value =
                     loadPrimitive BoolPrimitive config.bool
 
                 ( PairValue aValue bValue, PairType _ aType bType ) ->
-                    Result.map2 Pair
+                    Result.map2
+                        (\( aState, aCmd ) ( bState, bCmd ) ->
+                            ( Pair aState bState
+                            , Cmd.batch [ aCmd, bCmd ]
+                            )
+                        )
                         (load config ("0" :: path) aType aValue)
                         (load config ("1" :: path) bType bValue)
 
                 ( TripleValue aValue bValue cValue, TripleType _ aType bType cType ) ->
-                    Result.map3 Triple
+                    Result.map3
+                        (\( aState, aCmd ) ( bState, bCmd ) ( cState, cCmd ) ->
+                            ( Triple aState bState cState
+                            , Cmd.batch [ aCmd, bCmd, cCmd ]
+                            )
+                        )
                         (load config ("0" :: path) aType aValue)
                         (load config ("1" :: path) bType bValue)
                         (load config ("2" :: path) cType cValue)
 
                 ( ListValue itemValues, ListType _ itemType ) ->
-                    List.indexedMap
-                        (\idx itemValue ->
-                            load config (String.fromInt idx :: path) itemType itemValue
-                        )
-                        itemValues
+                    itemValues
+                        |> List.indexedMap
+                            (\idx itemValue ->
+                                load config (String.fromInt idx :: path) itemType itemValue
+                            )
                         |> Result.Extra.combine
-                        |> Result.map Collection
+                        |> Result.map
+                            (\itemStatesAndCmds ->
+                                List.unzip itemStatesAndCmds
+                                    |> Tuple.mapBoth Collection Cmd.batch
+                            )
 
                 ( RecordValue fieldValues, RecordType _ fieldTypes ) ->
                     let
-                        fieldStates =
+                        fieldStatesAndCmdsResults =
                             List.foldl
                                 (\( ( _, thisFieldValue ), ( thisFieldName, thisFieldType ) ) prevFieldStates ->
                                     load config (thisFieldName :: path) thisFieldType thisFieldValue :: prevFieldStates
@@ -475,19 +501,23 @@ load config path type_ value =
                                 []
                                 (List.Extra.zip fieldValues fieldTypes)
                     in
-                    fieldStates
+                    fieldStatesAndCmdsResults
                         |> List.reverse
                         |> Result.Extra.combine
-                        |> Result.map (Record 0)
+                        |> Result.map
+                            (\fieldStatesAndCmds ->
+                                List.unzip fieldStatesAndCmds
+                                    |> Tuple.mapBoth (Record 0) Cmd.batch
+                            )
 
                 ( CustomValue selected ( _, thisVariantValue ), CustomType _ firstNamedVariantType restNamedVariantTypes ) ->
                     let
                         namedVariantTypes =
                             firstNamedVariantType :: restNamedVariantTypes
 
-                        variantStates =
+                        variantStateAndCmdResults =
                             List.Extra.indexedFoldl
-                                (\variantIdx ( thisVariantName, thisVariantType ) prevVariantStates ->
+                                (\variantIdx ( thisVariantName, thisVariantType ) prevVariantResult ->
                                     let
                                         thisVariantArgTypes =
                                             variantTypeToArgsList thisVariantType
@@ -495,7 +525,7 @@ load config path type_ value =
                                         argPath argIdx =
                                             String.fromInt argIdx :: thisVariantName :: path
 
-                                        thisVariantState =
+                                        thisVariantResult =
                                             if variantIdx == selected then
                                                 let
                                                     thisVariantArgTypesAndValues =
@@ -504,38 +534,57 @@ load config path type_ value =
                                                             (variantValueToArgsList thisVariantValue)
                                                 in
                                                 List.Extra.indexedFoldl
-                                                    (\argIdx ( argType, argValue ) prevArgStates ->
-                                                        let
-                                                            argState =
-                                                                load config (argPath argIdx) argType argValue
-                                                        in
-                                                        argState :: prevArgStates
+                                                    (\argIdx ( argType, argValue ) prevResult ->
+                                                        Result.map2
+                                                            (\prev ( argState, argCmd ) ->
+                                                                { argStates = argState :: prev.argStates
+                                                                , argCmds = argCmd :: prev.argCmds
+                                                                }
+                                                            )
+                                                            prevResult
+                                                            (load config (argPath argIdx) argType argValue)
                                                     )
-                                                    []
+                                                    (Ok { argStates = [], argCmds = [] })
                                                     thisVariantArgTypesAndValues
 
                                             else
                                                 List.Extra.indexedFoldl
-                                                    (\argIdx argType prevArgStates ->
-                                                        let
-                                                            argState =
-                                                                init config (argPath argIdx) argType
-                                                                    |> Tuple.first
-                                                                    |> Ok
-                                                        in
-                                                        argState :: prevArgStates
+                                                    (\argIdx argType prevResult ->
+                                                        Result.map2
+                                                            (\prev ( argState, argCmd ) ->
+                                                                { argStates = argState :: prev.argStates
+                                                                , argCmds = argCmd :: prev.argCmds
+                                                                }
+                                                            )
+                                                            prevResult
+                                                            (init config (argPath argIdx) argType |> Ok)
                                                     )
-                                                    []
+                                                    (Ok { argStates = [], argCmds = [] })
                                                     thisVariantArgTypes
                                     in
-                                    (List.reverse thisVariantState |> Result.Extra.combine) :: prevVariantStates
+                                    case ( thisVariantResult, prevVariantResult ) of
+                                        ( Ok thisVariant, Ok prevVariant ) ->
+                                            Ok
+                                                { variantStates = List.reverse thisVariant.argStates :: prevVariant.variantStates
+                                                , variantCmds = []
+                                                }
+
+                                        ( Err e, _ ) ->
+                                            Err e
+
+                                        ( _, Err e ) ->
+                                            Err e
                                 )
-                                []
+                                (Ok { variantStates = [], variantCmds = [] })
                                 namedVariantTypes
                     in
-                    List.reverse variantStates
-                        |> Result.Extra.combine
-                        |> Result.map (Sum selected)
+                    variantStateAndCmdResults
+                        |> Result.map
+                            (\{ variantStates, variantCmds } ->
+                                ( Sum selected (List.reverse variantStates)
+                                , Cmd.batch variantCmds
+                                )
+                            )
 
                 _ ->
                     Err [ { path = path, error = "Fatal error in `load` function" } ]
@@ -947,7 +996,7 @@ viewHelp config result path type_ state =
                                 )
                                 |> H.map (msgMapper config path)
                     in
-                    config.viewControl False (optionalLabel :: selector :: args)
+                    config.viewControl False [ optionalLabel, selector ] ++ args
 
                 Nothing ->
                     [ H.text "uh oh! invalid variant selection in view function" ]
